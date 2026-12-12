@@ -66,12 +66,12 @@ def test_cli_exit_2(argv, run_cli):
 
 @pytest.mark.parametrize("argv", [
     ["nx", "-f", "remove"],
-    ["nx", "flakes", "install"],
-    ["nx", "flakes", "remove"],
+    ["nx", "flake", "install"],
+    ["nx", "flake", "remove"],
 ], ids=[
     "A7 -f remove without name → help/exit, no handler",
-    "A9 flakes install without url → help, no handler",
-    "A10 flakes remove without name → help, no handler",
+    "A9 flake install without url → help, no handler",
+    "A10 flake remove without name → help, no handler",
 ])
 def test_cli_no_handler_dispatched(argv, run_cli):
     _, calls, _ = run_cli(argv)

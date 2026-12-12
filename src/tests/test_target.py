@@ -54,7 +54,7 @@ def parse(argv):
     add_home_flag(remove_p)
     upgrade_p = subparsers.add_parser("upgrade")
     add_home_flag(upgrade_p)
-    flakes_p = subparsers.add_parser("flakes")
+    flakes_p = subparsers.add_parser("flake")
     flakes_p.add_argument("action_or_url", nargs="?")
     flakes_p.add_argument("name", nargs="?")
     add_home_flag(flakes_p)
@@ -111,8 +111,8 @@ def test_resolve_target_info_file_and_block(tmp_path):
     ("install", ["firefox"]),
     ("remove", ["firefox"]),
     ("upgrade", []),
-    ("flakes", ["github:x/y"]),
-], ids=["install", "remove", "upgrade", "flakes"])
+    ("flake", ["github:x/y"]),
+], ids=["install", "remove", "upgrade", "flake"])
 @pytest.mark.parametrize("flag", ["-H", "--home", "-home"])
 def test_home_flag_selects_home(sub, extra, flag):
     args = parse([sub, flag] + extra)
@@ -123,8 +123,8 @@ def test_home_flag_selects_home(sub, extra, flag):
     ("install", ["firefox"]),
     ("remove", ["firefox"]),
     ("upgrade", []),
-    ("flakes", ["github:x/y"]),
-], ids=["install", "remove", "upgrade", "flakes"])
+    ("flake", ["github:x/y"]),
+], ids=["install", "remove", "upgrade", "flake"])
 def test_no_flag_leaves_home_target_none(sub, extra):
     args = parse([sub] + extra)
     assert args.home_target is None

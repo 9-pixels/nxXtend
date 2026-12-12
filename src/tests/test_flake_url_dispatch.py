@@ -101,13 +101,13 @@ def test_url_parameters_and_fragments(url, run_cli, cli_config):
 # ── Known subcommands preserved ─────────────────────────────────────────────
 
 def test_flakes_remove(run_cli, cli_config):
-    _, calls, _ = run_cli(["nx", "flakes", "remove", "myflake"])
+    _, calls, _ = run_cli(["nx", "flake", "remove", "myflake"])
     assert calls == [("flakes_remove", ("myflake", cli_config), {"requested": None})]
 
 
 @pytest.mark.parametrize("argv", [
-    ["nx", "flakes", "upgrade"],
-    ["nx", "flakes", "update"],
+    ["nx", "flake", "upgrade"],
+    ["nx", "flake", "update"],
 ], ids=["upgrade", "update (alias)"])
 def test_flakes_upgrade_and_update(argv, run_cli, cli_config):
     _, calls, _ = run_cli(argv)
@@ -119,7 +119,7 @@ def test_flakes_upgrade_and_update(argv, run_cli, cli_config):
     "git+https://host/owner/repo",
 ], ids=["github", "git+https"])
 def test_flakes_install_explicit_form(url, run_cli, cli_config):
-    _, calls, _ = run_cli(["nx", "flakes", "install", url])
+    _, calls, _ = run_cli(["nx", "flake", "install", url])
     assert calls == [("flakes_install", (url, cli_config), {"requested": None})]
 
 
@@ -170,15 +170,15 @@ def test_home_flag_routes_to_home(argv, run_cli, cli_config):
 # ── No argument → print_help ────────────────────────────────────────────────
 
 @pytest.mark.parametrize("argv", [
-    ["nx", "flakes"],
+    ["nx", "flake"],
     ["nx"],
-    ["nx", "flakes", "remove"],
-    ["nx", "flakes", "install"],
+    ["nx", "flake", "remove"],
+    ["nx", "flake", "install"],
 ], ids=[
-    "flakes (no args)",
+    "flake (no args)",
     "no args at all",
-    "flakes remove without name",
-    "flakes install without url",
+    "flake remove without name",
+    "flake install without url",
 ])
 def test_missing_argument_prints_help(argv, run_cli):
     _, calls, _ = run_cli(argv)

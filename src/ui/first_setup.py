@@ -1201,7 +1201,7 @@ def render_review(
     )
     row += 2
 
-    panel.label(row, "Flakes")
+    panel.label(row, "Flake")
     row += 1
 
     panel.success(

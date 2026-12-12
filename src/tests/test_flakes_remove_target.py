@@ -235,11 +235,11 @@ def test_rollback_restores_files_when_rebuild_fails(tmp_path):
 # ── T9: CLI dispatch passes the flag through ────────────────────────────────
 
 @pytest.mark.parametrize("argv,expected", [
-    pytest.param(["nx", "flakes", "remove", "-H", "github:tomsch/claude-desktop-nix"],
+    pytest.param(["nx", "flake", "remove", "-H", "github:tomsch/claude-desktop-nix"],
                  Target.HOME,
                  id="T9: handle_flakes_remove called with requested=Target.HOME",
                  marks=_PY311_XFAIL),
-    pytest.param(["nx", "flakes", "remove", "github:tomsch/claude-desktop-nix"],
+    pytest.param(["nx", "flake", "remove", "github:tomsch/claude-desktop-nix"],
                  None,
                  id="T9: no flag → requested=None (SYSTEM)"),
 ])

@@ -4,15 +4,18 @@ All tests mock handlers and subprocess — no real nixos-rebuild, no real
 nix flake update, no file changes. Verifies:
   - short forms -i/-r/-u/-f and compositions
   - -f defaults to install
-  - long-form compatibility (incl. 'flakes install')
+  - long-form compatibility (incl. 'flake install')
   - -H placement flexibility
   - invalid combinations rejected (exit 2)
-  - upgrade -H / flakes upgrade -H / flakes update -H rejected BEFORE
+  - upgrade -H / flake upgrade -H / flake update -H rejected BEFORE
     any external command runs (exit 1)
+  - the retired 'flakes' spelling still dispatches, and never reaches help
 
 Migrated from the original script harness; every ``check`` maps 1:1 to a
 collected pytest test instance.
 """
+import contextlib
+import io
 import sys
 
 import pytest
@@ -89,18 +92,18 @@ def test_flake_upgrade_short_flag(run_cli, cli_config):
     (["nx", "install", "firefox"], "install"),
     (["nx", "remove", "firefox"], "remove"),
     (["nx", "upgrade"], "upgrade"),
-    (["nx", "flakes", "github:user/repo"], "flakes_install"),
-    (["nx", "flakes", "remove", "x"], "flakes_remove"),
-    (["nx", "flakes", "upgrade"], "flakes_upgrade"),
-    (["nx", "flakes", "update"], "flakes_upgrade"),
+    (["nx", "flake", "github:user/repo"], "flakes_install"),
+    (["nx", "flake", "remove", "x"], "flakes_remove"),
+    (["nx", "flake", "upgrade"], "flakes_upgrade"),
+    (["nx", "flake", "update"], "flakes_upgrade"),
 ], ids=[
     "install firefox → handle_install",
     "remove firefox → handle_remove",
     "upgrade → handle_upgrade",
-    "flakes <url> → handle_flakes_install",
-    "flakes remove x → handle_flakes_remove",
-    "flakes upgrade → handle_flakes_upgrade",
-    "flakes update → handle_flakes_upgrade (alias)",
+    "flake <url> → handle_flakes_install",
+    "flake remove x → handle_flakes_remove",
+    "flake upgrade → handle_flakes_upgrade",
+    "flake update → handle_flakes_upgrade (alias)",
 ])
 def test_long_forms_reach_canonical_handlers(argv, op, run_cli):
     _, calls, _ = run_cli(argv)
@@ -108,7 +111,7 @@ def test_long_forms_reach_canonical_handlers(argv, op, run_cli):
 
 
 def test_flakes_install_explicit_form(run_cli, cli_config):
-    _, calls, _ = run_cli(["nx", "flakes", "install", "github:user/repo"])
+    _, calls, _ = run_cli(["nx", "flake", "install", "github:user/repo"])
     assert calls == [("flakes_install", ("github:user/repo", cli_config), {"requested": None})]
 
 
@@ -163,16 +166,16 @@ def test_invalid_combinations_rejected(argv, run_cli):
     (["nx", "upgrade", "--home"], "upgrade --home"),
     (["nx", "upgrade", "-home"], "upgrade -home"),
     (["nx", "-u", "-H"], "-u -H (short form)"),
-    (["nx", "flakes", "upgrade", "-H"], "flakes upgrade -H"),
-    (["nx", "flakes", "update", "-H"], "flakes update -H"),
+    (["nx", "flake", "upgrade", "-H"], "flake upgrade -H"),
+    (["nx", "flake", "update", "-H"], "flake update -H"),
     (["nx", "-f", "-u", "-H"], "-f -u -H (short form)"),
 ], ids=[
     "upgrade -H → exit 1, no handler, no subprocess",
     "upgrade --home → exit 1, no handler, no subprocess",
     "upgrade -home → exit 1, no handler, no subprocess",
     "-u -H (short form) → exit 1, no handler, no subprocess",
-    "flakes upgrade -H → exit 1, no handler, no subprocess",
-    "flakes update -H → exit 1, no handler, no subprocess",
+    "flake upgrade -H → exit 1, no handler, no subprocess",
+    "flake update -H → exit 1, no handler, no subprocess",
     "-f -u -H (short form) → exit 1, no handler, no subprocess",
 ])
 def test_home_upgrade_rejected_before_execution(argv, label, run_cli):
@@ -190,7 +193,7 @@ def test_home_upgrade_rejected_before_execution(argv, label, run_cli):
 def test_plain_upgrade_unaffected(run_cli, cli_config):
     _, calls, _ = run_cli(["nx", "upgrade"])
     assert calls == [("upgrade", (cli_config,), {})]
-    _, calls, _ = run_cli(["nx", "flakes", "upgrade"])
+    _, calls, _ = run_cli(["nx", "flake", "upgrade"])
     assert calls == [("flakes_upgrade", (cli_config,), {})]
 
 
@@ -199,16 +202,72 @@ def test_plain_upgrade_unaffected(run_cli, cli_config):
 @pytest.mark.parametrize("argv,expected", [
     (["nx", "install", "firefox"], ["nx", "install", "firefox"]),
     (["nx", "-H", "install", "firefox"], ["nx", "-H", "install", "firefox"]),
-    (["nx", "-f"], ["nx", "flakes"]),
-    (["nx", "-f", "--home", "-r", "x"], ["nx", "flakes", "remove", "-H", "x"]),
-    (["nx", "-f", "-r", "-home", "x"], ["nx", "flakes", "remove", "-H", "x"]),
+    (["nx", "-f"], ["nx", "flake"]),
+    (["nx", "-f", "--home", "-r", "x"], ["nx", "flake", "remove", "-H", "x"]),
+    (["nx", "-f", "-r", "-home", "x"], ["nx", "flake", "remove", "-H", "x"]),
 ], ids=[
     "no short flags → argv untouched",
     "long form with -H first untouched (argparse handles)",
-    "-f alone with no arg → flakes",
+    "-f alone with no arg → flake",
     "--home alias works in short composition",
     "-home alias works in short composition",
 ])
 def test_normalize_short_args(argv, expected):
     from main import _normalize_short_args
     assert _normalize_short_args(argv) == expected
+
+
+# ── [9] Command spelling: flake (current) and flakes (retired) ──────────────
+
+@pytest.mark.parametrize("argv,op", [
+    (["nx", "flakes", "github:user/repo"], "flakes_install"),
+    (["nx", "flakes", "remove", "x"], "flakes_remove"),
+    (["nx", "flakes", "upgrade"], "flakes_upgrade"),
+    (["nx", "flakes", "update"], "flakes_upgrade"),
+], ids=[
+    "retired 'flakes <url>' still installs",
+    "retired 'flakes remove x' still removes",
+    "retired 'flakes upgrade' still upgrades",
+    "retired 'flakes update' still upgrades",
+])
+def test_retired_flakes_spelling_still_dispatches(argv, op, run_cli):
+    _, calls, _ = run_cli(argv)
+    assert calls[0][0] == op
+
+
+def test_retired_spelling_matches_current_spelling(run_cli):
+    """The alias is a pure rename: same handler, same arguments."""
+    _, current, _ = run_cli(["nx", "flake", "remove", "x"])
+    _, retired, _ = run_cli(["nx", "flakes", "remove", "x"])
+    assert current == retired
+
+
+def test_normalize_legacy_command_maps_only_the_command_token():
+    from main import _normalize_legacy_command
+    assert _normalize_legacy_command(["nx", "flakes", "remove", "x"]) == \
+        ["nx", "flake", "remove", "x"]
+    assert _normalize_legacy_command(["nx", "flake", "remove", "x"]) == \
+        ["nx", "flake", "remove", "x"]
+    assert _normalize_legacy_command(["nx", "install", "flakes"]) == \
+        ["nx", "install", "flakes"]
+
+
+def test_short_flag_with_retired_spelling_is_a_conflict(run_cli):
+    """`nx -f flakes` is a usage error, not a URL to install."""
+    code, calls, _ = run_cli(["nx", "-f", "flakes"])
+    assert code == 2
+    assert calls == []
+
+
+def test_help_lists_flake_and_hides_the_retired_spelling(monkeypatch):
+    """--help renders argparse's choices, so the alias must not be registered."""
+    import main as main_mod
+
+    monkeypatch.setattr(sys, "argv", ["nx", "--help"])
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), pytest.raises(SystemExit):
+        main_mod.main()
+
+    out = buf.getvalue()
+    assert "flake" in out
+    assert "flakes" not in out

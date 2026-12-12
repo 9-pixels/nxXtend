@@ -165,11 +165,11 @@ The configuration can be changed later by running `nx setup` again, or manually 
 | `nx install <package>...` | Install one or more packages from nixpkgs             |
 | `nx remove <package>`     | Remove a package                                      |
 | `nx upgrade`              | Rebuild and switch to the current NixOS configuration |
-| `nx flakes <url>`         | Install from a Flake URL                              |
-| `nx flakes install <url>` | Explicit Flake install                                |
-| `nx flakes remove <name>` | Remove a Flake                                        |
-| `nx flakes upgrade`       | Upgrade all Flakes                                    |
-| `nx flakes update`        | Synonym for `upgrade`                                 |
+| `nx flake <url>`          | Install from a Flake URL                              |
+| `nx flake install <url>`  | Explicit Flake install                                |
+| `nx flake remove <name>`  | Remove a Flake                                        |
+| `nx flake upgrade`        | Upgrade all Flakes                                    |
+| `nx flake update`         | Synonym for `upgrade`                                 |
 | `nx --version` / `nx -v`  | Show version                                          |
 
 **_(Honestly, I have no idea why I added this command if all it does is rebuild the system, but oh well, haha.)_**
@@ -183,7 +183,7 @@ Every command has a short form:
 | `-i`  | `install` |
 | `-r`  | `remove`  |
 | `-u`  | `upgrade` |
-| `-f`  | `flakes`  |
+| `-f`  | `flake`   |
 
 Short flags are **composable** — they can appear in any order:
 
@@ -192,10 +192,10 @@ nx -i firefox              # install firefox
 nx -i btop firefox git     # install all three, from one source
 nx -r firefox              # remove firefox
 nx -u                      # upgrade
-nx -f github:x/y           # flakes install
-nx -f -i github:x/y        # flakes install (explicit)
-nx -f -r myflake           # flakes remove
-nx -f -u                   # flakes upgrade
+nx -f github:x/y           # flake install
+nx -f -i github:x/y        # flake install (explicit)
+nx -f -r myflake           # flake remove
+nx -f -u                   # flake upgrade
 ```
 
 > **The package browser is temporarily removed.**
@@ -231,7 +231,7 @@ nx -H -f github:x/y
 
 ```bash
 nx upgrade -H          # rejected — rebuild is system-wide
-nx flakes upgrade -H   # rejected — rebuild is system-wide
+nx flake upgrade -H    # rejected — rebuild is system-wide
 ```
 
 ### Selecting several Flake outputs
