@@ -529,7 +529,8 @@ def handle_flakes_upgrade(config: dict):
     result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_dir)], cwd=str(flake_dir))
     show_rebuild_done(result.returncode == 0)
 
-SUBCOMMANDS = {"setup", "install", "remove", "upgrade", "flakes"}
+SUBCOMMANDS = {"setup", "install", "remove", "upgrade", "flake"}
+LEGACY_COMMANDS = {"flakes": "flake"}
 SHORT_OPS = {"-i": "install", "-r": "remove", "-u": "upgrade"}
 HOME_FLAGS = {"-H", "--home", "-home"}
 FLAKE_URL_PREFIXES = (
@@ -548,12 +549,24 @@ def _usage_error(message: str):
 def _reject_home_target_unsupported(command: str):
     """Clean rejection when -H is supplied to a command with no Home target.
 
-    'upgrade' and 'flakes upgrade' rebuild the whole system — configuration.nix
+    'upgrade' and 'flake upgrade' rebuild the whole system — configuration.nix
     and home.nix are applied together — so a Home-only variant does not exist.
     """
     console.print(f"\n  ✗ '{command}' does not support a Home target (-H).\n")
     console.print("    A rebuild applies configuration.nix and home.nix together.\n")
     sys.exit(1)
+
+
+def _normalize_legacy_command(argv: list[str]) -> list[str]:
+    """Map a retired command spelling onto its current name.
+
+    'flakes' was renamed to 'flake'. The old spelling keeps working so
+    existing scripts and muscle memory do not break, but it is not registered
+    with argparse — so it never appears in --help.
+    """
+    if len(argv) > 1 and argv[1] in LEGACY_COMMANDS:
+        return [argv[0], LEGACY_COMMANDS[argv[1]], *argv[2:]]
+    return argv
 
 
 def _normalize_short_args(argv: list[str]) -> list[str]:
@@ -563,11 +576,11 @@ def _normalize_short_args(argv: list[str]) -> list[str]:
     existing subcommand parser and handlers are reused unchanged:
 
         nx -i firefox            → nx install firefox
-        nx -f github:x/y         → nx flakes github:x/y        (install default)
-        nx -f -i github:x/y      → nx flakes github:x/y        (explicit install)
-        nx -f -r github:x/y      → nx flakes remove github:x/y
-        nx -f -u                 → nx flakes upgrade
-        nx -H -f -r github:x/y   → nx flakes remove -H github:x/y
+        nx -f github:x/y         → nx flake github:x/y        (install default)
+        nx -f -i github:x/y      → nx flake github:x/y        (explicit install)
+        nx -f -r github:x/y      → nx flake remove github:x/y
+        nx -f -u                 → nx flake upgrade
+        nx -H -f -r github:x/y   → nx flake remove -H github:x/y
 
     -H/--home/-home may appear anywhere among the short flags. Arguments are
     passed through untouched when no short operation flag is present, so all
@@ -578,7 +591,7 @@ def _normalize_short_args(argv: list[str]) -> list[str]:
         return argv
 
     op_flags: list[str] = []
-    flakes = False
+    flake = False
     home = False
     rest: list[str] = []
 
@@ -586,7 +599,7 @@ def _normalize_short_args(argv: list[str]) -> list[str]:
         if a in SHORT_OPS:
             op_flags.append(a)
         elif a == "-f":
-            flakes = True
+            flake = True
         elif a in HOME_FLAGS:
             home = True
         else:
@@ -595,14 +608,14 @@ def _normalize_short_args(argv: list[str]) -> list[str]:
     if len(op_flags) > 1:
         _usage_error(f"conflicting operations: {' and '.join(op_flags)}")
 
-    if rest and rest[0] in SUBCOMMANDS:
+    if rest and rest[0] in SUBCOMMANDS | set(LEGACY_COMMANDS):
         _usage_error(f"cannot combine short flags with the '{rest[0]}' command")
 
     op = SHORT_OPS[op_flags[0]] if op_flags else None
 
     new_argv = [argv[0]]
-    if flakes:
-        new_argv.append("flakes")
+    if flake:
+        new_argv.append("flake")
         if op == "remove":
             new_argv.append("remove")
         elif op == "upgrade":
@@ -619,7 +632,7 @@ def _normalize_short_args(argv: list[str]) -> list[str]:
 
 
 def main():
-    argv = _normalize_short_args(sys.argv)
+    argv = _normalize_short_args(_normalize_legacy_command(sys.argv))
     if len(argv) == 1:
         print(f"\n  nx — NixOS interactive package manager")
         print(f"  version {VERSION}")
@@ -656,7 +669,7 @@ def main():
     upgrade_p = subparsers.add_parser("upgrade")
     add_home_flag(upgrade_p)
 
-    flakes_p = subparsers.add_parser("flakes")
+    flakes_p = subparsers.add_parser("flake")
     flakes_p.add_argument("action_or_url", nargs="?", help="URL to install or subcommand (remove, upgrade, update)")
     flakes_p.add_argument("name", nargs="?", help="Flake name for remove")
     add_home_flag(flakes_p)
@@ -684,7 +697,7 @@ def main():
         if home_target is Target.HOME:
             _reject_home_target_unsupported("nx upgrade")
         handle_upgrade(config)
-    elif args.command == "flakes":
+    elif args.command == "flake":
         if args.action_or_url and args.action_or_url.startswith(FLAKE_URL_PREFIXES):
             handle_flakes_install(args.action_or_url, config, requested=home_target)
         elif args.action_or_url == "remove" and args.name:
@@ -692,10 +705,10 @@ def main():
         elif args.action_or_url in ("upgrade", "update"):
             # Flake update/rebuild is target-independent — reject -H explicitly.
             if home_target is Target.HOME:
-                _reject_home_target_unsupported(f"nx flakes {args.action_or_url}")
+                _reject_home_target_unsupported(f"nx flake {args.action_or_url}")
             handle_flakes_upgrade(config)
         elif args.action_or_url == "install" and args.name:
-            # Explicit 'flakes install' spelling — same workflow as the URL form.
+            # Explicit 'flake install' spelling — same workflow as the URL form.
             handle_flakes_install(args.name, config, requested=home_target)
         elif args.action_or_url and args.action_or_url not in ("remove", "upgrade", "update", "install"):
             handle_flakes_install(args.action_or_url, config, requested=home_target)
