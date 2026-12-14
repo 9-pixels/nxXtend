@@ -3,7 +3,7 @@
 <h1>nx</h1>
 
 [![License](https://img.shields.io/github/license/9-pixels/nxXtend)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-645%20collected-success)](#testing)
+[![Tests](https://img.shields.io/badge/tests-672%20collected-success)](#testing)
 [![Python](https://img.shields.io/badge/Python-3.x-blue?logo=python)](https://www.python.org/)
 [![NixOS](https://img.shields.io/badge/NixOS-supported-5277C3?logo=nixos)](https://nixos.org/)
 [<img src="https://devin.ai/assets/askdeepwiki.png" alt="Ask DeepWiki" height="20"/>](https://deepwiki.com/9-pixels/nxXtend)
@@ -57,6 +57,8 @@ There are still parts of the tool that are incomplete, making it inaccurate to c
 - Customize `nx` preferences and NixOS file paths through `nx setup`.
 - Modify supported system configuration files while leaving unrelated customizations untouched.
 - Create backups before modifying system files and automatically restore them when a build fails.
+- Refuse to modify a configuration the rebuild could not use: if the Flake root holds no `flake.nix`, `nx` stops before writing anything instead of leaving a half-applied change behind.
+- Report any stored setting that failed validation and was reset to its default, so a value that is no longer in effect is never applied silently.
 
 ## Installation
 
@@ -439,6 +441,8 @@ After the required files are modified, `nx` rebuilds the system using the config
 
 Before modifying system files, the relevant files are backed up. If the rebuild fails, `nx` restores the previous files instead of leaving the configuration in the failed state.
 
+`nx` rebuilds from the Flake root, not from the directory of the file it edited. Package lists usually live in a subdirectory such as `packages/`, while `nixos-rebuild --flake` needs the directory that holds `flake.nix`. Before writing anything, `nx` checks that this root actually contains `flake.nix` and stops, naming the setting to fix, if it does not — so a mistyped path cannot produce an edit that no rebuild will ever pick up.
+
 This makes Flake integration a transactional workflow rather than simply writing text into a Nix file and hoping for the best.
 
 ### Current Limitations
@@ -519,6 +523,8 @@ The main user-configurable settings are stored under `[setup]`:
 | `home_manager_path`    | Path to `home.nix` when Home Manager is enabled.                              |
 | `unstable_variable`    | Variable name used when referencing packages from the `unstable` package set. |
 
+`flake_path` and `home_manager_path` must be absolute paths ending in `.nix`. A relative value such as `flake.nix` is rejected during validation: `nx` derives the Flake root from the directory that holds the file, so a relative path would resolve against the current working directory instead of the system configuration. `configuration_path` only has to be a non-empty path.
+
 For example, with the default setting:
 
 ```toml
@@ -546,6 +552,19 @@ This value is used to determine whether the initial setup has been completed.
 If a setting is missing or invalid, `nx` repairs that setting using its default value while preserving valid user configuration.
 
 This allows manually edited configuration files to remain usable without replacing the entire configuration.
+
+A value that is present but invalid is replaced by its default, and `nx` reports it when it starts:
+
+```text
+  ! invalid values in the nx config were reset to defaults:
+
+    flake_path
+
+    edit this file, or run 'nx setup':
+    /home/user/.config/nx/config.toml
+```
+
+Missing keys are not reported: a fresh configuration has none, and filling them in is not a change to anything you set. A file that cannot be parsed at all is replaced wholesale by the defaults without this warning.
 
 The configuration template also contains sections reserved for future features. These sections are currently informational and are not used by the running workflows.
 
@@ -593,36 +612,37 @@ the Nix development shell (`nix develop`). It is not a runtime dependency.
 
 ### Test Suite
 
-The suite contains **25 test files** and **645 collected tests**.
+The suite contains **26 test files** and **672 collected tests**.
 
-| Test file                             | Collected tests | Component                                       |
-|---------------------------------------|----------------:|------------------------------------------------|
-| `test_writer_formats.py`              |             79 | Writer format contract and mutation gateway     |
-| `test_writer_targets.py`              |             58 | Writer target routing and list insertion        |
-| `test_flake_url_dispatch.py`          |             50 | Flake reference routing                         |
-| `test_multi_install.py`               |             11 | Multi-package install and exact-name resolution |
-| `test_cli_shorts.py`                  |             42 | Short-flag composition and dispatch wiring      |
-| `test_discovery_fallback.py`          |             35 | Current-system fallback discovery and filtering |
-| `test_beta_audit_flakes.py`           |             40 | Flake audit findings                            |
-| `test_package_identity.py`            |             32 | Package identity, duplicate/collision detection |
-| `test_target.py`                      |             31 | SYSTEM/HOME target selection                    |
-| `test_error_reporting.py`             |             31 | Error reporting and failure-path contracts      |
-| `test_package_attribute_identity.py`  |             28 | `package_attr_name` vs `package_pname` identity |
-| `test_beta_audit_writer.py`           |             27 | Writer audit findings                           |
-| `test_beta_audit_cli_config.py`       |             25 | CLI and config audit findings                   |
-| `test_main.py`                        |             24 | CLI workflows and package operations            |
-| `test_nixos_modules_scoping.py`       |             22 | Scoped `nixosModules` insertion                 |
-| `test_executor.py`                    |             20 | Flake execution workflows                       |
-| `test_remove_flake.py`                |             15 | Flake removal, backup, and rollback             |
-| `test_api_errors.py`                  |             15 | Package search failure handling                 |
-| `test_flakes_remove_target.py`        |             13 | Target-aware Flake removal                      |
-| `test_config.py`                      |             12 | Configuration validation and repair             |
-| `test_license_headers.py`             |             10 | License header guard                            |
-| `test_discovery.py`                   |              8 | Flake output discovery and classification       |
-| `test_planner.py`                     |              8 | Action planning                                 |
-| `test_resolver.py`                    |              5 | Resolver and metadata handling                  |
-| `test_backup_restore.py`              |              4 | Backup and restore operations                   |
-| **Total**                             |        **645** |                                                 |
+| Test file                             | Collected tests | Component                                          |
+|---------------------------------------|----------------:|----------------------------------------------------|
+| `test_writer_formats.py`              |              79 | Writer format contract and mutation gateway        |
+| `test_writer_targets.py`              |              58 | Writer target routing and list insertion           |
+| `test_flake_url_dispatch.py`          |              50 | Flake reference routing                            |
+| `test_cli_shorts.py`                  |              50 | Short-flag composition and dispatch wiring         |
+| `test_beta_audit_flakes.py`           |              40 | Flake audit findings                               |
+| `test_discovery_fallback.py`          |              35 | Current-system fallback discovery and filtering    |
+| `test_package_identity.py`            |              32 | Package identity, duplicate/collision detection    |
+| `test_target.py`                      |              31 | SYSTEM/HOME target selection                       |
+| `test_error_reporting.py`             |              31 | Error reporting and failure-path contracts         |
+| `test_package_attribute_identity.py`  |              28 | `package_attr_name` vs `package_pname` identity    |
+| `test_beta_audit_writer.py`           |              27 | Writer audit findings                              |
+| `test_main.py`                        |              26 | CLI workflows and package operations               |
+| `test_beta_audit_cli_config.py`       |              24 | CLI and config audit findings                      |
+| `test_nixos_modules_scoping.py`       |              22 | Scoped `nixosModules` insertion                    |
+| `test_executor.py`                    |              20 | Flake execution workflows                          |
+| `test_config.py`                      |              16 | Configuration validation and repair                |
+| `test_api_errors.py`                  |              15 | Package search failure handling                    |
+| `test_remove_flake.py`                |              15 | Flake removal, backup, and rollback                |
+| `test_rebuild_root.py`                |              14 | Rebuild root resolution and `flake.nix` preflight  |
+| `test_flakes_remove_target.py`        |              13 | Target-aware Flake removal                         |
+| `test_multi_install.py`               |              11 | Multi-package install and exact-name resolution    |
+| `test_license_headers.py`             |              10 | License header guard                               |
+| `test_discovery.py`                   |               8 | Flake output discovery and classification          |
+| `test_planner.py`                     |               8 | Action planning                                    |
+| `test_resolver.py`                    |               5 | Resolver and metadata handling                     |
+| `test_backup_restore.py`              |               4 | Backup and restore operations                      |
+| **Total**                             |         **672** |                                                    |
 
 Counts are **collected test instances**, which is what pytest reports.
 Parametrized tests expand to one instance per case, and some instances assert
