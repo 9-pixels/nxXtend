@@ -57,6 +57,7 @@ from ui.display import (
     show_searching,
     show_source_select,
     show_summary,
+    show_config_repaired,
     show_remove_ambiguous,
     show_unsupported_format,
     timeout_detail,
@@ -78,7 +79,10 @@ def bootstrap() -> dict:
     if not is_setup_done():
         print("\n  run 'nx setup' first (without sudo)\n")
         sys.exit(1)
-    return load_config()
+    config, repaired = load_config()
+    if repaired:
+        show_config_repaired(repaired)
+    return config
 
 def _filter_supported_outputs(outputs):
     return [

@@ -107,7 +107,7 @@ def validate_setup_value(key: str, value) -> bool:
     return False
 
 
-def validate_and_repair():
+def validate_and_repair() -> list[str]:
     """Validate and repair config.toml on every load.
     
     This function is deliberately conservative. It only repairs individual
@@ -119,6 +119,12 @@ def validate_and_repair():
     setup_done defaults to False (never True) when missing or invalid.
     This is a safety decision: assuming setup is done when we have no proof
     could allow users to skip the wizard and end up with a misconfigured system.
+    
+    Returns the keys that held a value the user had set but which failed
+    validation, and were therefore replaced by their default. Missing keys are
+    not reported: a fresh config has none, and filling them in is not a change
+    the user needs to hear about. The caller decides how to say it — this
+    module never prints.
     """
     existing = {}
     
@@ -132,9 +138,15 @@ def validate_and_repair():
     setup = existing.get("setup", {})
     validated_setup = {}
     
+    repaired = []
     for key, default in SETUP_DEFAULTS.items():
         val = setup.get(key)
-        validated_setup[key] = val if validate_setup_value(key, val) else default
+        if validate_setup_value(key, val):
+            validated_setup[key] = val
+        else:
+            validated_setup[key] = default
+            if key in setup:
+                repaired.append(key)
     
     # Validate [meta]
     meta = existing.get("meta", {})
@@ -158,6 +170,7 @@ def validate_and_repair():
     )
     
     CONFIG_FILE.write_text(content)
+    return repaired
 
 
 def create_fresh_config():
@@ -175,13 +188,17 @@ def create_fresh_config():
     CONFIG_FILE.write_text(content)
 
 
-def load_config() -> dict:
-    """Load and validate config.toml, repairing if necessary."""
+def load_config() -> tuple[dict, list[str]]:
+    """Load and validate config.toml, repairing if necessary.
+
+    Returns the parsed config together with the keys that were repaired, so
+    the caller can report a stored value that is no longer in effect.
+    """
     if not CONFIG_FILE.exists():
         create_fresh_config()
     
-    validate_and_repair()
-    return toml.loads(CONFIG_FILE.read_text())
+    repaired = validate_and_repair()
+    return toml.loads(CONFIG_FILE.read_text()), repaired
 
 
 def rebuild_root(config: dict) -> Path:

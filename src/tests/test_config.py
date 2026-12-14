@@ -435,6 +435,72 @@ def test_validate_and_repair_invalid_setup_done():
     print("  ✓ validate_and_repair repairs invalid setup_done to false")
 
 
+def test_validate_and_repair_reports_a_replaced_path():
+    """A stored path that fails validation is reported, not just overwritten"""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        config_file = Path(tmpdir) / "config.toml"
+        config_file.write_text(
+            VALID_WITH_PKGS.replace(
+                'flake_path = "/etc/nixos/flake.nix"', 'flake_path = "flake.nix"'
+            )
+        )
+        
+        with patch("core.config.CONFIG_DIR", Path(tmpdir)), \
+             patch("core.config.CONFIG_FILE", config_file):
+            repaired = validate_and_repair()
+            
+            assert repaired == ["flake_path"]
+            assert 'flake_path = "/etc/nixos/flake.nix"' in config_file.read_text()
+    
+    print("  ✓ validate_and_repair reports a replaced path")
+
+
+def test_validate_and_repair_reports_nothing_when_values_are_valid():
+    """No repair, no report"""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        config_file = Path(tmpdir) / "config.toml"
+        config_file.write_text(VALID_WITH_PKGS)
+        
+        with patch("core.config.CONFIG_DIR", Path(tmpdir)), \
+             patch("core.config.CONFIG_FILE", config_file):
+            assert validate_and_repair() == []
+    
+    print("  ✓ validate_and_repair reports nothing when values are valid")
+
+
+def test_validate_and_repair_does_not_report_missing_keys():
+    """Filling in a missing key is not a repair the user needs to hear about"""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        config_file = Path(tmpdir) / "config.toml"
+        config_file.write_text(MISSING_UNSTABLE_VAR)
+        
+        with patch("core.config.CONFIG_DIR", Path(tmpdir)), \
+             patch("core.config.CONFIG_FILE", config_file):
+            assert validate_and_repair() == []
+    
+    print("  ✓ validate_and_repair does not report missing keys")
+
+
+def test_load_config_returns_the_repaired_keys():
+    """load_config hands the repair list to the caller"""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        config_file = Path(tmpdir) / "config.toml"
+        config_file.write_text(
+            VALID_WITH_PKGS.replace(
+                'flake_path = "/etc/nixos/flake.nix"', 'flake_path = "/etc/nixos"'
+            )
+        )
+        
+        with patch("core.config.CONFIG_DIR", Path(tmpdir)), \
+             patch("core.config.CONFIG_FILE", config_file):
+            config, repaired = load_config()
+            
+            assert repaired == ["flake_path"]
+            assert config["setup"]["flake_path"] == "/etc/nixos/flake.nix"
+    
+    print("  ✓ load_config returns the repaired keys")
+
+
 def test_load_config_creates_fresh_if_missing():
     """load_config creates fresh config if file doesn't exist"""
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -442,9 +508,10 @@ def test_load_config_creates_fresh_if_missing():
         
         with patch("core.config.CONFIG_DIR", Path(tmpdir)), \
              patch("core.config.CONFIG_FILE", config_file):
-            result = load_config()
+            result, repaired = load_config()
             
             assert config_file.exists()
+            assert repaired == [], "a fresh config has nothing to repair"
             assert result["setup"]["configuration_path"] == "/etc/nixos/configuration.nix"
             assert result["meta"]["setup_done"] is False
     
@@ -459,10 +526,11 @@ def test_load_config_repairs_on_load():
         
         with patch("core.config.CONFIG_DIR", Path(tmpdir)), \
              patch("core.config.CONFIG_FILE", config_file):
-            result = load_config()
+            result, repaired = load_config()
             
-            # Missing key repaired
+            # Missing key repaired, and not reported: nothing was overwritten
             assert result["setup"]["unstable_variable"] == "unstable"
+            assert repaired == []
             
             # Valid values preserved
             assert result["setup"]["configuration_path"] == "/custom/path/configuration.nix"

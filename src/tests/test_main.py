@@ -3,6 +3,10 @@ from pathlib import Path
 from unittest.mock import patch, MagicMock
 
 from flakes.models import FlakeOutput
+import io
+from contextlib import redirect_stdout
+
+import main as main_mod
 from main import (
     _filter_supported_outputs, handle_flakes_upgrade, handle_install, handle_remove,
     handle_flakes_install, handle_flakes_remove, _check_flakes_enabled, _check_home_manager_enabled,
@@ -367,3 +371,30 @@ def test_flakes_guard_rejects_when_disabled():
     """The flakes guard must reject when flake_enabled=false"""
     config = {"setup": {"flake_enabled": False}}
     assert _check_flakes_enabled(config) is False
+
+
+def test_bootstrap_reports_repaired_config_values():
+    """A value reset by validate_and_repair is shown, not silently applied"""
+    config = {"setup": {"flake_enabled": True}}
+    out = io.StringIO()
+
+    with patch("main.is_setup_done", return_value=True), \
+         patch("main.load_config", return_value=(config, ["flake_path"])), \
+         redirect_stdout(out):
+        assert main_mod.bootstrap() is config
+
+    printed = out.getvalue()
+    assert "reset to defaults" in printed
+    assert "flake_path" in printed
+
+
+def test_bootstrap_stays_quiet_when_nothing_was_repaired():
+    config = {"setup": {"flake_enabled": True}}
+    out = io.StringIO()
+
+    with patch("main.is_setup_done", return_value=True), \
+         patch("main.load_config", return_value=(config, [])), \
+         redirect_stdout(out):
+        assert main_mod.bootstrap() is config
+
+    assert out.getvalue() == ""

@@ -4,9 +4,13 @@
 import curses
 import subprocess
 import sys
+from core import config
 from models.package import Package
+from rich.console import Console
 
 PAGE_SIZE = 17
+
+console = Console()
 
 
 def show_error(title: str, detail: str | None = None):
@@ -56,6 +60,24 @@ def timeout_detail(exc: subprocess.TimeoutExpired, timeout: int) -> str:
         if value:
             return f"{message}\n\n{value}"
     return message
+
+
+def show_config_repaired(keys: list[str]):
+    """Warn that stored setup values were invalid and reset to their defaults.
+
+    ``core.config`` repairs silently by design, so this is the only place the
+    user learns that a value they had set is no longer in effect.
+    """
+    console.print("\n  ! invalid values in the nx config were reset to defaults:\n")
+    for key in keys:
+        console.print(f"    {key}")
+    # The path goes on its own line: rich wraps long lines mid-word, which
+    # would split the path and make it unreadable.
+    console.print("\n    edit this file, or run 'nx setup':")
+    # markup=False: a path containing '[' would otherwise be parsed as markup
+    # and raise instead of printing.
+    console.print(f"    {config.CONFIG_FILE}\n", markup=False)
+
 
 def show_searching(source: str):
     """Show a 'searching...' message with carriage return for in-place update."""
