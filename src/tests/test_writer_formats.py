@@ -23,6 +23,18 @@ from core.writer import (
     is_package_exists, add_flake_package, add_flake, AddResult,
 )
 
+
+def _flake(root) -> str:
+    """Create a flake.nix under *root* and return its path.
+
+    nx always rebuilds with --flake, so the handlers refuse to edit a package
+    file when the rebuild root has no flake.nix.
+    """
+    path = Path(root) / "flake.nix"
+    if not path.exists():
+        path.write_text("{}\n")
+    return str(path)
+
 SYSTEM = "environment.systemPackages"
 HOME = "home.packages"
 
@@ -170,11 +182,11 @@ def test_detect_format_scoping(content, block, expected):
 # ══════════════════════════════════════════════════════════════════════════
 
 def test_add_package_supported_formats():
-    r = add_package(SYS_WPKGS, "htop", Path("/tmp"))
+    r = add_package(SYS_WPKGS, "htop")
     assert r.status == "success" and "htop" in r.content
-    r = add_package(SYS_EXPL, "htop", Path("/tmp"))
+    r = add_package(SYS_EXPL, "htop")
     assert r.status == "success" and "pkgs.htop" in r.content
-    r = add_package(MULTILINE, "htop", Path("/tmp"), HOME)
+    r = add_package(MULTILINE, "htop", HOME)
     assert r.status == "success" and "htop" in r.content
 
 
@@ -195,21 +207,21 @@ def test_add_package_supported_formats():
     "unknown-bare: unsupported_unknown + content byte-for-byte unchanged",
 ])
 def test_add_package_unsupported_formats(label, content, block, status):
-    r = add_package(content, "htop", Path("/tmp"), block)
+    r = add_package(content, "htop", block)
     assert r.status == status, f"status={r.status}"
     assert r.content == content
 
 
 def test_add_package_no_change_when_handler_returns_identical():
     with patch("core.writer.add_package_with_pkgs", side_effect=lambda c, p, b: c):
-        r = add_package(SYS_WPKGS, "htop", Path("/tmp"))
+        r = add_package(SYS_WPKGS, "htop")
     assert r.status == "no_change"
     assert r.content == SYS_WPKGS
 
 
 def test_add_package_error_when_handler_raises():
     with patch("core.writer.add_package_with_pkgs", side_effect=RuntimeError("boom")):
-        r = add_package(SYS_WPKGS, "htop", Path("/tmp"))
+        r = add_package(SYS_WPKGS, "htop")
     assert r.status == "error"
     assert r.content == SYS_WPKGS
 
@@ -231,7 +243,7 @@ def test_add_package_error_when_handler_raises():
     "inputs.foo... → inputs.foo...",
 ])
 def test_add_package_explicit_reference_normalization(ref, expected):
-    r = add_package(SYS_EXPL, ref, Path("/tmp"))
+    r = add_package(SYS_EXPL, ref)
     added = [l.strip() for l in r.content.split("\n")
              if expected in l and "pkgs.git" not in l]
     assert r.status == "success"
@@ -249,19 +261,19 @@ def test_add_package_explicit_reference_normalization(ref, expected):
     ("unknown", '{\n  environment.systemPackages = mkMerge [ git ];\n}', SYSTEM),
 ], ids=["empty", "missing", "external", "unknown"])
 def test_remove_and_exists_gate_unsupported(label, content, block):
-    out, found = remove_package(content, "git", Path("/tmp"), block)
+    out, found = remove_package(content, "git", block)
     assert out == content
     assert found is False
-    assert is_package_exists(content, "git", Path("/tmp"), block) is False
+    assert is_package_exists(content, "git", block) is False
 
 
 def test_remove_package_supported():
-    out, found = remove_package(SYS_WPKGS, "git", Path("/tmp"))
+    out, found = remove_package(SYS_WPKGS, "git")
     assert found and "git" not in out
-    assert is_package_exists(SYS_WPKGS, "git", Path("/tmp"))
-    out, found = remove_package(SYS_EXPL, "git", Path("/tmp"))
+    assert is_package_exists(SYS_WPKGS, "git")
+    out, found = remove_package(SYS_EXPL, "git")
     assert found and "pkgs.git" not in out
-    assert is_package_exists(SYS_EXPL, "git", Path("/tmp"))
+    assert is_package_exists(SYS_EXPL, "git")
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -331,7 +343,7 @@ def test_executor_unsupported_format_gate(tmp_path):
     (tmp_path / "home.nix").write_text('{\n  home.packages = [ ];\n}')
     (tmp_path / "configuration.nix").write_text(SYS_WPKGS)
     cfg = {"setup": {"configuration_path": str(tmp_path / "configuration.nix"),
-                     "flake_enabled": True, "flake_path": str(tmp_path / "flake.nix"),
+                     "flake_enabled": True, "flake_path": _flake(tmp_path),
                      "home_manager_enabled": True,
                      "home_manager_path": str(tmp_path / "home.nix")}}
     with patch("flakes.executor.subprocess.run") as mr, \
@@ -355,7 +367,7 @@ def test_main_flakes_install_unsupported_format(tmp_path):
     (tmp_path / "flake.nix").write_text(FLAKE_NIX)
     (tmp_path / "home.nix").write_text('{\n  home.packages = [ ];\n}')
     cfg = {"setup": {"configuration_path": str(tmp_path / "configuration.nix"),
-                     "flake_enabled": True, "flake_path": str(tmp_path / "flake.nix"),
+                     "flake_enabled": True, "flake_path": _flake(tmp_path),
                      "home_manager_enabled": True,
                      "home_manager_path": str(tmp_path / "home.nix")}}
     with patch("main.parse_flake_url") as mp, \
@@ -372,7 +384,7 @@ def test_main_remove_unsupported_format(tmp_path):
     conf = tmp_path / "configuration.nix"
     conf.write_text('{\n  environment.systemPackages = import ./pkgs.nix;\n}')
     cfg = {"setup": {"configuration_path": str(conf), "flake_enabled": False,
-                     "flake_path": str(tmp_path / "flake.nix")}}
+                     "flake_path": _flake(tmp_path)}}
     with patch("main.show_unsupported_format") as ms, \
          patch("main.is_package_exists") as mie, \
          redirect_stdout(io.StringIO()):
@@ -442,7 +454,7 @@ def test_add_flake_package_routes_through_add_package():
     ("unknown", '{\n  environment.systemPackages = mkMerge [ git ];\n}', SYSTEM),
 ], ids=["empty", "missing", "external", "unknown"])
 def test_add_package_never_mutates_unsupported(label, content, block):
-    r = add_package(content, "htop", Path("/tmp"), block)
+    r = add_package(content, "htop", block)
     assert r.content == content
 
 

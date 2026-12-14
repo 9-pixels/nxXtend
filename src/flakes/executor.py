@@ -72,7 +72,7 @@ def execute(plans: list[InstallationPlan], config: dict,
 
     # The rebuild root is the flake directory, never the edited file's
     # directory: package lists may live in a subdirectory of the flake root.
-    config_dir = rebuild_root(config)
+    flake_root = rebuild_root(config)
 
     if flake_enabled:
         flake_file = Path(config["setup"]["flake_path"])
@@ -137,7 +137,7 @@ def execute(plans: list[InstallationPlan], config: dict,
                 block = resolve_package_block(target_content, target_block)
                 fmt = detect_format(target_content, block)
                 pkg_ref = build_package_reference(plan.output.name, "stable", fmt, unstable_var)
-                result = add_package(target_content, pkg_ref, config_dir, block)
+                result = add_package(target_content, pkg_ref, block)
                 if result.status not in ("success", "no_change"):
                     if result.error:
                         show_error("failed to modify the configuration", result.error)
@@ -189,7 +189,7 @@ def execute(plans: list[InstallationPlan], config: dict,
         return False
 
     result = subprocess.run(
-        ["nixos-rebuild", "switch", "--flake", str(config_dir)]
+        ["nixos-rebuild", "switch", "--flake", str(flake_root)]
     )
 
     if result.returncode != 0:

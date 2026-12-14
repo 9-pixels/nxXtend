@@ -17,7 +17,6 @@ maps 1:1 to a collected pytest test. The API search helper now targets the
 modules are no longer loaded twice under two names.
 """
 import importlib
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from core.manager import deduplicate
@@ -27,7 +26,6 @@ from core.writer import (
 )
 from models.package import Package
 
-TP = Path("/tmp")
 
 # The canonical example: attribute differs from pname.
 ATTR = "nxXtend"
@@ -178,16 +176,14 @@ class TestIdentityDrivesDuplicateAndCollisionDetection:
 
     def test_case_i_pname_is_not_the_identity(self):
         """`nx` installed must NOT satisfy a request for `nxXtend`."""
-        assert not is_package_exists(
-            self.WRONG_PKG_INSTALLED, ATTR, TP, source="stable")
+        assert not is_package_exists(self.WRONG_PKG_INSTALLED, ATTR, source="stable")
 
     def test_case_h_installed_attribute_is_recognised(self):
-        assert is_package_exists(
-            self.RIGHT_PKG_INSTALLED, ATTR, TP, source="stable")
+        assert is_package_exists(self.RIGHT_PKG_INSTALLED, ATTR, source="stable")
 
     def test_case_i_pname_does_not_collide(self):
         """An installed `nx` must not block installing `nxXtend`."""
-        assert not is_package_name_taken(self.WRONG_PKG_INSTALLED, ATTR, TP)
+        assert not is_package_name_taken(self.WRONG_PKG_INSTALLED, ATTR)
 
     def test_resolve_identity_uses_attribute(self):
         ident = resolve_identity(ATTR, "stable")
@@ -266,8 +262,7 @@ class TestRealNixpkgsAdversarialRegression:
     agg
   ];
 }'''
-        assert not is_package_exists(
-            installed_agg, self.ADVERSARIAL_ATTR, TP, source="stable")
+        assert not is_package_exists(installed_agg, self.ADVERSARIAL_ATTR, source="stable")
 
     def test_installed_pname_package_does_not_collide(self):
         installed_agg = '''{ pkgs, ... }: {
@@ -275,7 +270,7 @@ class TestRealNixpkgsAdversarialRegression:
     agg
   ];
 }'''
-        assert not is_package_name_taken(installed_agg, self.ADVERSARIAL_ATTR, TP)
+        assert not is_package_name_taken(installed_agg, self.ADVERSARIAL_ATTR)
 
     def test_dedup_keeps_both_distinct_packages(self):
         pkgs = [

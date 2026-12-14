@@ -78,6 +78,22 @@ SETUP_DEFAULTS = {
 }
 
 
+def _is_nix_file_path(value) -> bool:
+    """True for an absolute path to a .nix file.
+
+    The setup paths are used as ``Path(value).parent`` and read directly, so a
+    relative path or a bare directory silently resolves to the wrong place:
+    "flake.nix" would make the rebuild root ".", and "/etc/nixos" would make it
+    "/etc". Rejecting both here means validate_and_repair replaces them with
+    the documented default instead.
+    """
+    return (
+        isinstance(value, str)
+        and value.endswith(".nix")
+        and Path(value).is_absolute()
+    )
+
+
 def validate_setup_value(key: str, value) -> bool:
     """Validate a single setup value. Returns True if valid."""
     if key == "configuration_path":
@@ -85,7 +101,7 @@ def validate_setup_value(key: str, value) -> bool:
     elif key in ("flake_enabled", "home_manager_enabled"):
         return isinstance(value, bool)
     elif key in ("flake_path", "home_manager_path"):
-        return isinstance(value, str) and len(value) > 0
+        return _is_nix_file_path(value)
     elif key == "unstable_variable":
         return isinstance(value, str) and bool(re.match(r'^[a-zA-Z][a-zA-Z0-9_]*$', value))
     return False

@@ -178,6 +178,109 @@ def test_flakes_upgrade_rebuilds_the_flake_root(tmp_path):
     assert _rebuild_dirs(mock_run) == [str(root)]
 
 
+# ── the pre-flight check ────────────────────────────────────────────────────
+
+def test_install_refuses_before_writing_when_the_root_has_no_flake_nix(tmp_path):
+    """A wrong flake_path must not leave a written-but-unbuilt configuration."""
+    root, target = _layout(tmp_path)
+    (root / "flake.nix").unlink()
+    config = _config(root, target)
+    before = target.read_text()
+    out = io.StringIO()
+
+    with patch("main.resolve_packages", return_value=([_pkg()], [])), \
+         patch("main.show_searching"), patch("main.show_done"), \
+         patch("main.show_source_select", return_value=1), \
+         patch("main.show_summary", return_value=True), \
+         patch("main.backup_files"), patch("main.restore_files"), \
+         patch("main.subprocess.run") as mock_run, \
+         redirect_stdout(out):
+        mock_run.return_value = MagicMock(returncode=0)
+        main_mod.handle_install(["vim"], config)
+
+    assert not mock_run.called, "no rebuild may be issued without a flake.nix"
+    assert target.read_text() == before, "the package file must be untouched"
+    assert "flake.nix not found" in out.getvalue()
+    assert "check flake_path in" in out.getvalue()
+
+
+def test_upgrade_refuses_when_the_root_has_no_flake_nix(tmp_path):
+    root, target = _layout(tmp_path)
+    (root / "flake.nix").unlink()
+    config = _config(root, target)
+    out = io.StringIO()
+
+    with patch("main.subprocess.run") as mock_run, redirect_stdout(out):
+        mock_run.return_value = MagicMock(returncode=0)
+        main_mod.handle_upgrade(config)
+
+    assert not mock_run.called
+    assert "flake.nix not found" in out.getvalue()
+
+
+def test_remove_refuses_when_the_root_has_no_flake_nix(tmp_path):
+    root, target = _layout(tmp_path)
+    (root / "flake.nix").unlink()
+    config = _config(root, target)
+    before = target.read_text()
+    out = io.StringIO()
+
+    with patch("main.subprocess.run") as mock_run, redirect_stdout(out):
+        mock_run.return_value = MagicMock(returncode=0)
+        main_mod.handle_remove("vim", config)
+
+    assert not mock_run.called
+    assert target.read_text() == before
+    assert "flake.nix not found" in out.getvalue()
+
+
+def test_flake_upgrade_refuses_when_the_root_has_no_flake_nix(tmp_path):
+    root, target = _layout(tmp_path)
+    (root / "flake.nix").unlink()
+    config = _config(root, target, flake_enabled=True)
+    out = io.StringIO()
+
+    with patch("main.subprocess.run") as mock_run, redirect_stdout(out):
+        mock_run.return_value = MagicMock(returncode=0)
+        main_mod.handle_flakes_upgrade(config)
+
+    assert not mock_run.called, "nix flake update must not run either"
+    assert "flake.nix not found" in out.getvalue()
+
+
+def test_the_refusal_names_the_key_that_produced_the_root(tmp_path):
+    """With flakes off the root comes from configuration_path, not flake_path."""
+    root, target = _layout(tmp_path)
+    (root / "flake.nix").unlink()
+    config = _config(root, target, flake_enabled=False)
+    out = io.StringIO()
+
+    with patch("main.subprocess.run") as mock_run, redirect_stdout(out):
+        mock_run.return_value = MagicMock(returncode=0)
+        main_mod.handle_upgrade(config)
+
+    printed = out.getvalue()
+    assert "check configuration_path in" in printed
+    assert "check flake_path in" not in printed
+
+
+def test_a_missing_target_file_is_reported_before_the_flake_check(tmp_path):
+    """The specific problem wins: no flake.nix must not mask a missing file."""
+    root, target = _layout(tmp_path)
+    (root / "flake.nix").unlink()
+    target.unlink()
+    config = _config(root, target)
+    out = io.StringIO()
+
+    with patch("main.subprocess.run") as mock_run, redirect_stdout(out):
+        mock_run.return_value = MagicMock(returncode=0)
+        main_mod.handle_remove("vim", config)
+
+    assert not mock_run.called
+    assert "configuration file not found" in out.getvalue()
+    assert "flake.nix not found" not in out.getvalue()
+
+
 def test_executor_rebuilds_the_configuration_root_not_the_home_directory(tmp_path):
     """With flakes off, a home.nix in a subdirectory must not become the root."""
     root, target = _layout(tmp_path)

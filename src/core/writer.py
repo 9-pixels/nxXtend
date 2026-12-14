@@ -322,7 +322,7 @@ def add_package_explicit_pkgs(content: str, pkg_name: str, block: str = "environ
     return content[:closing_pos] + f"{indent}{ref}\n" + content[closing_pos:]
 
 
-def add_package(content: str, pkg_name: str, config_dir: Path, block: str = "environment.systemPackages") -> AddResult:
+def add_package(content: str, pkg_name: str, block: str = "environment.systemPackages") -> AddResult:
     """Add a package to a package block using the detected format.
 
     Only SUPPORTED_FORMATS may be modified. Unsupported formats return
@@ -344,7 +344,7 @@ def add_package(content: str, pkg_name: str, config_dir: Path, block: str = "env
         return AddResult(content=content, status="error", error=repr(exc))
 
 
-def remove_package(content: str, pkg_name: str, config_dir: Path,
+def remove_package(content: str, pkg_name: str,
                  block: str = "environment.systemPackages",
                  source: str = "stable",
                  unstable_var: str = "unstable") -> tuple[str, bool]:
@@ -423,7 +423,7 @@ class RemoveTarget:
     matches: list
 
 
-def resolve_remove_target(content: str, pkg_name: str, config_dir: Path,
+def resolve_remove_target(content: str, pkg_name: str,
                            block: str = "environment.systemPackages",
                            unstable_var: str = "unstable") -> RemoveTarget:
     """Resolve a user remove argument to a precise target.
@@ -441,7 +441,7 @@ def resolve_remove_target(content: str, pkg_name: str, config_dir: Path,
         name = pkg_name[len(unstable_var) + 1:]
         identity = PackageIdentity(name=name, source="unstable",
                                     reference=pkg_name)
-        if is_package_exists(content, pkg_name, config_dir, block,
+        if is_package_exists(content, pkg_name, block,
                              source="unstable", unstable_var=unstable_var):
             return RemoveTarget(source="unstable", name=name,
                                 reference=pkg_name, matches=[identity])
@@ -450,8 +450,8 @@ def resolve_remove_target(content: str, pkg_name: str, config_dir: Path,
 
     # Bare name — check both sources.
     stable_exists = is_package_exists(content, name_if_bare := pkg_name,
-                                      config_dir, block, source="stable")
-    unstable_exists = is_package_exists(content, pkg_name, config_dir, block,
+                                      block, source="stable")
+    unstable_exists = is_package_exists(content, pkg_name, block,
                                         source="unstable", unstable_var=unstable_var)
 
     if stable_exists and unstable_exists:
@@ -480,7 +480,7 @@ def is_valid_name(pkg_name: str) -> bool:
     return bool(re.match(r'^[a-zA-Z0-9_-]+$', pkg_name))
 
 
-def is_package_exists(content: str, pkg_name: str, config_dir: Path,
+def is_package_exists(content: str, pkg_name: str,
                    block: str = "environment.systemPackages",
                    source: str = "stable",
                    unstable_var: str = "unstable") -> bool:
@@ -535,7 +535,7 @@ def is_package_exists(content: str, pkg_name: str, config_dir: Path,
     return False
 
 
-def is_package_name_taken(content: str, pkg_name: str, config_dir: Path,
+def is_package_name_taken(content: str, pkg_name: str,
                           block: str = "environment.systemPackages",
                           unstable_var: str = "unstable") -> bool:
     """Check if a package *name* is already used in a block, in EITHER source.
@@ -667,7 +667,7 @@ def add_flake_package(content: str, flake_name: str, pkg_attr: str, system_var: 
     """
     pkg_line = f"inputs.{flake_name}.packages.${{{system_var}}}.{pkg_attr}"
 
-    return add_package(content, pkg_line, Path("."), resolve_package_block(content, block))
+    return add_package(content, pkg_line, resolve_package_block(content, block))
 
 
 def _find_brace_end(content: str, open_pos: int) -> int | None:

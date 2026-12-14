@@ -20,12 +20,24 @@ from core.target import (
 from main import handle_install, handle_flakes_install
 
 
+def _flake(root) -> str:
+    """Create a flake.nix under *root* and return its path.
+
+    nx always rebuilds with --flake, so the handlers refuse to edit a package
+    file when the rebuild root has no flake.nix.
+    """
+    path = Path(root) / "flake.nix"
+    if not path.exists():
+        path.write_text("{}\n")
+    return str(path)
+
+
 def make_config(tmpdir, home_enabled=False, flake_enabled=False):
     return {
         "setup": {
             "configuration_path": str(Path(tmpdir) / "configuration.nix"),
             "flake_enabled": flake_enabled,
-            "flake_path": str(Path(tmpdir) / "flake.nix"),
+            "flake_path": _flake(tmpdir),
             "home_manager_enabled": home_enabled,
             "home_manager_path": str(Path(tmpdir) / "home.nix"),
             "unstable_variable": "unstable",

@@ -8,7 +8,6 @@ byte-for-byte.
 Migrated from the original script harness; every ``check`` maps 1:1 to a
 collected pytest test instance.
 """
-from pathlib import Path
 
 import pytest
 
@@ -147,7 +146,7 @@ def test_detect_format_both_blocks(content, block, expected):
 # ── [2] add_package — SYSTEM (default, regression) ──────────────────────────
 
 def test_add_package_system_default():
-    result = add_package(SYS_WITH_PKGS, "htop", Path("/tmp"))
+    result = add_package(SYS_WITH_PKGS, "htop")
     assert result.status == "success"
     assert "htop" in result.content
     assert "git" in result.content
@@ -156,7 +155,7 @@ def test_add_package_system_default():
 # ── [3] add_package — HOME with_pkgs ────────────────────────────────────────
 
 def test_add_package_home_with_pkgs():
-    result = add_package(HOME_WITH_PKGS, "htop", Path("/tmp"), HOME)
+    result = add_package(HOME_WITH_PKGS, "htop", HOME)
     assert result.status == "success"
     assert "htop" in result.content
     assert "git" in result.content
@@ -165,7 +164,7 @@ def test_add_package_home_with_pkgs():
 
 def test_add_package_home_leaves_system_packages_untouched():
     both = SYS_WITH_PKGS.replace("}", "  home.packages = with pkgs; [ vim ];\n}")
-    result = add_package(both, "htop", Path("/tmp"), HOME)
+    result = add_package(both, "htop", HOME)
     assert result.content.count("htop") == 1
     assert "environment.systemPackages" in result.content
 
@@ -173,7 +172,7 @@ def test_add_package_home_leaves_system_packages_untouched():
 # ── [4] add_package — HOME plain list (explicit pkgs) ───────────────────────
 
 def test_add_package_home_plain_list():
-    result = add_package(HOME_PLAIN, "htop", Path("/tmp"), HOME)
+    result = add_package(HOME_PLAIN, "htop", HOME)
     assert result.status == "success"
     assert "pkgs.htop" in result.content
     assert "pkgs.git" in result.content
@@ -182,7 +181,7 @@ def test_add_package_home_plain_list():
 # ── [5] add_package — HOME block missing ────────────────────────────────────
 
 def test_add_package_home_missing_block():
-    result = add_package(HOME_MISSING, "htop", Path("/tmp"), HOME)
+    result = add_package(HOME_MISSING, "htop", HOME)
     assert result.status == "unsupported_missing"
     assert result.content == HOME_MISSING
     assert "home.packages" not in result.content
@@ -192,32 +191,32 @@ def test_add_package_home_missing_block():
 # ── [6] remove_package — both targets ───────────────────────────────────────
 
 def test_remove_package_system():
-    out, found = remove_package(SYS_WITH_PKGS, "git", Path("/tmp"))
+    out, found = remove_package(SYS_WITH_PKGS, "git")
     assert found
     assert "git" not in out
 
 
 def test_remove_package_home_with_pkgs():
-    out, found = remove_package(HOME_WITH_PKGS, "git", Path("/tmp"), HOME)
+    out, found = remove_package(HOME_WITH_PKGS, "git", HOME)
     assert found
     assert "git" not in out
     assert "home.username" in out
 
 
 def test_remove_package_home_plain_pkgs_form():
-    out, found = remove_package(HOME_PLAIN, "pkgs.git", Path("/tmp"), HOME)
+    out, found = remove_package(HOME_PLAIN, "pkgs.git", HOME)
     assert found
 
 
 def test_remove_package_not_found_keeps_content():
-    out, found = remove_package(HOME_WITH_PKGS, "nonexistent", Path("/tmp"), HOME)
+    out, found = remove_package(HOME_WITH_PKGS, "nonexistent", HOME)
     assert not found
     assert out == HOME_WITH_PKGS
 
 
 def test_remove_package_home_leaves_system_packages():
     both = SYS_WITH_PKGS.replace("}", "  home.packages = with pkgs; [ git ];\n}")
-    out, found = remove_package(both, "git", Path("/tmp"), HOME)
+    out, found = remove_package(both, "git", HOME)
     assert found
     assert out.count("git") >= 1
     assert "environment.systemPackages" in out
@@ -242,21 +241,21 @@ def test_remove_package_home_leaves_system_packages():
 ])
 def test_is_package_exists_both_targets(content, name, block, expected):
     if block is None:
-        assert is_package_exists(content, name, Path("/tmp")) is expected
+        assert is_package_exists(content, name) is expected
     else:
-        assert is_package_exists(content, name, Path("/tmp"), block) is expected
+        assert is_package_exists(content, name, block) is expected
 
 
 # ── [8] empty blocks → unsupported_empty (Beta contract) ────────────────────
 
 def test_add_package_system_empty_block():
-    result = add_package(SYS_EMPTY, "htop", Path("/tmp"))
+    result = add_package(SYS_EMPTY, "htop")
     assert result.status == "unsupported_empty"
     assert result.content == SYS_EMPTY
 
 
 def test_add_package_home_empty_block():
-    result = add_package(HOME_EMPTY, "htop", Path("/tmp"), HOME)
+    result = add_package(HOME_EMPTY, "htop", HOME)
     assert result.status == "unsupported_empty"
     assert result.content == HOME_EMPTY
     assert "environment.systemPackages" not in result.content
@@ -304,8 +303,7 @@ def test_default_argument_equals_explicit_system(fn_name, fn, extra):
     if fn_name == "detect_format":
         assert fn(SYS_WITH_PKGS) == fn(SYS_WITH_PKGS, SYSTEM)
     else:
-        assert fn(SYS_WITH_PKGS, *extra, Path("/tmp")) == \
-            fn(SYS_WITH_PKGS, *extra, Path("/tmp"), SYSTEM)
+        assert fn(SYS_WITH_PKGS, *extra) == fn(SYS_WITH_PKGS, *extra, SYSTEM)
 
 
 # ── [11] add_flake_overlay — inputs. namespace ──────────────────────────────

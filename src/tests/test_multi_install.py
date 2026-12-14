@@ -18,6 +18,18 @@ from models.package import Package
 import main as main_mod
 
 
+def _flake(root) -> str:
+    """Create a flake.nix under *root* and return its path.
+
+    nx always rebuilds with --flake, so the handlers refuse to edit a package
+    file when the rebuild root has no flake.nix.
+    """
+    path = Path(root) / "flake.nix"
+    if not path.exists():
+        path.write_text("{}\n")
+    return str(path)
+
+
 SYS = '{  environment.systemPackages = with pkgs; [\n    hello\n  ];\n}'
 
 
@@ -31,7 +43,7 @@ def _config(tmp_path):
     config_nix.write_text(SYS)
     return {"setup": {"configuration_path": str(config_nix),
                       "flake_enabled": False,
-                      "flake_path": str(tmp_path / "flake.nix"),
+                      "flake_path": _flake(tmp_path),
                       "home_manager_enabled": False,
                       "unstable_variable": "unstable"}}
 

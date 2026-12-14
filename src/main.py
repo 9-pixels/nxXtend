@@ -109,6 +109,24 @@ def _resolve_requested_target(requested: Target | None, config: dict) -> Target 
     return select_target(config, requested)
 
 
+def _require_flake_root(config: dict) -> Path | None:
+    """Return the directory nixos-rebuild will use, or None after reporting why.
+
+    nx always passes --flake, so that directory has to contain flake.nix.
+    Checking it before the package file is written keeps a wrong flake_path
+    from turning into a written-but-unbuilt configuration.
+    """
+    root = rebuild_root(config)
+    if not (root / "flake.nix").is_file():
+        # The root comes from flake_path only when flakes are enabled; otherwise
+        # it is configuration_path's directory, so name the key that was used.
+        key = "flake_path" if config["setup"].get("flake_enabled") else "configuration_path"
+        console.print(f"\n  flake.nix not found in {root}\n")
+        console.print(f"  check {key} in {CONFIG_FILE}\n")
+        return None
+    return root
+
+
 def handle_install(pkg_names: list[str], config: dict, requested: Target | None = None):
     """Install one or more packages, all from a single source.
 
@@ -122,7 +140,12 @@ def handle_install(pkg_names: list[str], config: dict, requested: Target | None 
         return
     info = resolve_target_info(config, target)
     config_file = info.file
-    config_dir = rebuild_root(config)
+    if not config_file.exists():
+        console.print(f"\n  configuration file not found: {config_file}\n")
+        return
+    flake_root = _require_flake_root(config)
+    if flake_root is None:
+        return
 
     source = show_source_select()
     if source == 0:
@@ -145,9 +168,6 @@ def handle_install(pkg_names: list[str], config: dict, requested: Target | None 
 
     confirmed = show_summary(selected)
     if not confirmed:
-        return
-    if not config_file.exists():
-        console.print(f"\n  configuration file not found: {config_file}\n")
         return
     try:
         content = read_config(config_file)
@@ -174,15 +194,14 @@ def handle_install(pkg_names: list[str], config: dict, requested: Target | None 
         # upstream pname: `nx` and `nxXtend` are different packages.
         identity = resolve_identity(pkg.attribute, pkg.source, unstable_var)
         # Same-source collision: the exact reference already exists.
-        if is_package_exists(content, identity.reference, config_dir,
-                             info.block, source=pkg.source,
+        if is_package_exists(content, identity.reference, info.block, source=pkg.source,
                              unstable_var=unstable_var):
             conflicts.append(identity)
             continue
         # Cross-source collision: when requesting unstable, a same-name
         # stable entry already consumes the name → block (prevent ambiguity).
         if pkg.source == "unstable" and is_package_name_taken(
-                content, pkg.attribute, config_dir, info.block, unstable_var):
+                content, pkg.attribute, info.block, unstable_var):
             conflicts.append(identity)
             continue
 
@@ -198,7 +217,7 @@ def handle_install(pkg_names: list[str], config: dict, requested: Target | None 
 
     for pkg in selected:
         pkg_ref = build_package_reference(pkg.attribute, pkg.source, fmt, unstable_var)
-        result = add_package(content, pkg_ref, config_dir, info.block)
+        result = add_package(content, pkg_ref, info.block)
         if result.status not in ("success", "no_change"):
             # "no_change" means the package was already in the list — the
             # requested state is in place, not a failure.
@@ -213,7 +232,7 @@ def handle_install(pkg_names: list[str], config: dict, requested: Target | None 
         content = result.content
     config_file.write_text(content)
     show_rebuild_start()
-    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(config_dir)])
+    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_root)])
     if result.returncode == 0:
         show_rebuild_done(True)
     else:
@@ -232,9 +251,11 @@ def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
         return
     info = resolve_target_info(config, target)
     config_file = info.file
-    config_dir = rebuild_root(config)
     if not config_file.exists():
         console.print(f"\n  configuration file not found: {config_file}\n")
+        return
+    flake_root = _require_flake_root(config)
+    if flake_root is None:
         return
     try:
         content = read_config(config_file)
@@ -248,7 +269,7 @@ def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
         show_unsupported_format(f"unsupported_{fmt}", info.block)
         return
 
-    target_info = resolve_remove_target(content, pkg_name, config_dir,
+    target_info = resolve_remove_target(content, pkg_name,
                                         info.block, unstable_var)
 
     if target_info.source == "missing":
@@ -271,7 +292,7 @@ def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
     except PermissionError:
         console.print("\n  ✗ permission denied — run with sudo\n")
         return
-    new_content, found = remove_package(content, pkg_name, config_dir,
+    new_content, found = remove_package(content, pkg_name,
                                         info.block,
                                         source=target_info.source if target_info.source != "ambiguous" else "stable",
                                         unstable_var=unstable_var)
@@ -280,7 +301,7 @@ def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
         return
     config_file.write_text(new_content)
     show_rebuild_start()
-    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(config_dir)])
+    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_root)])
     if result.returncode == 0:
         show_rebuild_done(True)
     else:
@@ -294,9 +315,11 @@ def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
             )
 
 def handle_upgrade(config: dict):
-    config_dir = rebuild_root(config)
+    flake_root = _require_flake_root(config)
+    if flake_root is None:
+        return
     show_rebuild_start()
-    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(config_dir)])
+    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_root)])
     show_rebuild_done(result.returncode == 0)
 
 def _check_flakes_enabled(config: dict) -> bool:
@@ -404,7 +427,9 @@ def handle_flakes_remove(name: str, config: dict, requested: Target | None = Non
 
     flake_file = Path(config["setup"]["flake_path"])
     flake_lock_file = flake_file.parent / "flake.lock"
-    config_dir = rebuild_root(config)
+    flake_root = _require_flake_root(config)
+    if flake_root is None:
+        return
     flake_name = name.split("/")[-1] if "/" in name else name
 
     target_file = target_info.file
@@ -484,7 +509,7 @@ def handle_flakes_remove(name: str, config: dict, requested: Target | None = Non
         console.print(f"\n  kept input '{flake_name}' — still referenced by {other_info.file.name}\n")
 
     show_rebuild_start()
-    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(config_dir)])
+    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_root)])
     
     if result.returncode == 0:
         show_rebuild_done(True)
@@ -502,21 +527,23 @@ def handle_flakes_upgrade(config: dict):
     if not _check_flakes_enabled(config):
         return
 
-    flake_dir = rebuild_root(config)
+    flake_root = _require_flake_root(config)
+    if flake_root is None:
+        return
 
     # Updating inputs is a distinct step from rebuilding: it has its own
     # failure mode and its own message, and it must never be reported as a
     # failed rebuild (nothing was rebuilt and nothing was reverted).
-    update_cmd = ["nix", "flake", "update", "--flake", str(flake_dir)]
+    update_cmd = ["nix", "flake", "update", "--flake", str(flake_root)]
     try:
-        result = subprocess.run(update_cmd, cwd=str(flake_dir),
+        result = subprocess.run(update_cmd, cwd=str(flake_root),
                                 capture_output=True, text=True,
                                 timeout=_FLAKE_UPDATE_TIMEOUT)
     except subprocess.TimeoutExpired as exc:
         show_error(
             f"nix flake update timed out after {_FLAKE_UPDATE_TIMEOUT}s",
             timeout_detail(exc, _FLAKE_UPDATE_TIMEOUT) +
-            f"\n\nin {flake_dir}; no rebuild was attempted",
+            f"\n\nin {flake_root}; no rebuild was attempted",
         )
         return
     if result.returncode != 0:
@@ -524,7 +551,7 @@ def handle_flakes_upgrade(config: dict):
         return
 
     show_rebuild_start()
-    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_dir)], cwd=str(flake_dir))
+    result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_root)], cwd=str(flake_root))
     show_rebuild_done(result.returncode == 0)
 
 SUBCOMMANDS = {"setup", "install", "remove", "upgrade", "flake"}

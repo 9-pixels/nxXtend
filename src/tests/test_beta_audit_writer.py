@@ -9,7 +9,6 @@ and a formatting-variation property check.
 """
 import inspect
 import time
-from pathlib import Path
 
 import pytest
 
@@ -67,7 +66,7 @@ HOME = "home.packages"
     "A6 decoy comment block: insertion must hit the REAL block",
 ])
 def test_add_package_never_reports_success_without_adding(content, block, predicate):
-    r = add_package(content, "htop", Path("/tmp"), block)
+    r = add_package(content, "htop", block)
     assert r.status != "success" or predicate(r), \
         f"status={r.status}, added={predicate(r)}"
 
@@ -83,14 +82,14 @@ def test_comment_inside_block_preserved():
   ];
 }
 '''
-    r = add_package(b1, "htop", Path("/tmp"), SYSTEM)
+    r = add_package(b1, "htop", SYSTEM)
     assert r.status == "success" and "# vcs" in r.content
     assert "git" in r.content and "vim" in r.content
 
 
 def test_tab_indentation_matched():
     b2 = '{ pkgs, ... }:\n{\n\thome.packages = with pkgs; [\n\t\tgit\n\t];\n}\n'
-    r = add_package(b2, "htop", Path("/tmp"), HOME)
+    r = add_package(b2, "htop", HOME)
     assert r.status == "success" and "\t\thtop" in r.content, repr(r.content[:80])
 
 
@@ -98,8 +97,8 @@ def test_tab_indentation_matched():
 
 def test_adding_existing_package_does_not_duplicate():
     c1 = '{ pkgs, ... }:\n{\n  environment.systemPackages = with pkgs; [\n    git\n  ];\n}\n'
-    r1 = add_package(c1, "git", Path("/tmp"), SYSTEM)
-    r2 = add_package(r1.content, "git", Path("/tmp"), SYSTEM)
+    r1 = add_package(c1, "git", SYSTEM)
+    r2 = add_package(r1.content, "git", SYSTEM)
     count = r2.content.count("git")
     assert r2.status != "success" or count == 1, \
         f"status={r2.status}, occurrences={count}"
@@ -109,26 +108,26 @@ def test_adding_existing_package_does_not_duplicate():
 
 def test_remove_existing_keeps_others():
     d1 = '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n    vim\n  ];\n}\n'
-    out, found = remove_package(d1, "git", Path("/tmp"), HOME)
+    out, found = remove_package(d1, "git", HOME)
     assert found and "git" not in out and "vim" in out
 
 
 def test_remove_nonexistent_unchanged():
     d1 = '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n    vim\n  ];\n}\n'
-    out, found = remove_package(d1, "nonexistent", Path("/tmp"), HOME)
+    out, found = remove_package(d1, "nonexistent", HOME)
     assert not found and out == d1
 
 
 def test_remove_pkgs_prefixed_line_by_bare_name():
     d1 = '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n    vim\n  ];\n}\n'
-    out, found = remove_package(d1.replace("git", "pkgs.git"), "git", Path("/tmp"), HOME)
+    out, found = remove_package(d1.replace("git", "pkgs.git"), "git", HOME)
     assert found and "pkgs.git" not in out
 
 
 def test_remove_line_with_trailing_comment():
     d1 = '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n    vim\n  ];\n}\n'
     d4 = d1.replace("    git", "    git # note")
-    out, found = remove_package(d4, "git", Path("/tmp"), HOME)
+    out, found = remove_package(d4, "git", HOME)
     assert found
 
 
@@ -138,7 +137,7 @@ def test_external_import_unsupported_and_untouched(tmp_path):
     (tmp_path / "pkgs.nix").write_text(
         '{\n  environment.systemPackages = with pkgs; [\n    git\n  ];\n}\n')
     host = '{ pkgs, ... }:\n{\n  environment.systemPackages = import ./pkgs.nix;\n}\n'
-    r = add_package(host, "htop", tmp_path, SYSTEM)
+    r = add_package(host, "htop", SYSTEM)
     ext = (tmp_path / "pkgs.nix").read_text()
     assert r.status == "unsupported_external"
     assert r.content == host
@@ -151,7 +150,7 @@ def test_relative_parent_import_unsupported_and_untouched(tmp_path):
     (sub / "pkgs.nix").write_text(
         '{\n  environment.systemPackages = with pkgs; [\n    git\n  ];\n}\n')
     host = '{ pkgs, ... }:\n{\n  environment.systemPackages = import ../sub/pkgs.nix;\n}\n'
-    r = add_package(host, "htop", tmp_path, SYSTEM)
+    r = add_package(host, "htop", SYSTEM)
     ext = (sub / "pkgs.nix").read_text()
     assert r.status == "unsupported_external"
     assert r.content == host
@@ -162,13 +161,13 @@ def test_relative_parent_import_unsupported_and_untouched(tmp_path):
 
 def test_unclosed_bracket_not_clean_success():
     f1 = '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n}\n'
-    r = add_package(f1, "htop", Path("/tmp"), HOME)
+    r = add_package(f1, "htop", HOME)
     assert r.status != "success" or r.content == f1, \
         f"status={r.status}, mangled={r.content != f1}"
 
 
 def test_empty_file_not_clean_success():
-    r = add_package("", "htop", Path("/tmp"), HOME)
+    r = add_package("", "htop", HOME)
     assert r.status != "success" or r.content.strip() != "", \
         f"status={r.status}, produced={r.content!r:.60}"
 
@@ -179,8 +178,8 @@ def test_thousand_package_block_add_and_remove_under_two_seconds():
     many = ", ".join(f"p{i}" for i in range(1000))
     g1 = '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    ' + many + '\n  ];\n}\n'
     t0 = time.time()
-    r = add_package(g1, "htop", Path("/tmp"), HOME)
-    out, found = remove_package(r.content, "htop", Path("/tmp"), HOME)
+    r = add_package(g1, "htop", HOME)
+    out, found = remove_package(r.content, "htop", HOME)
     dt = time.time() - t0
     assert found and dt < 2.0 and "p999" in out, f"took {dt:.2f}s"
 
@@ -207,7 +206,7 @@ def test_thousand_package_block_add_and_remove_under_two_seconds():
     "comment-above-block",
 ])
 def test_no_silent_noop_across_formatting_variations(label, content):
-    r = add_package(content, "htop", Path("/tmp"), HOME)
+    r = add_package(content, "htop", HOME)
     assert r.status != "success" or "htop" in r.content, \
         f"{label}: status={r.status} added={'htop' in r.content}"
 

@@ -15,7 +15,6 @@ Covers:
 Migrated from unittest.TestCase to plain pytest classes; every test method
 maps 1:1 to a collected pytest test.
 """
-from pathlib import Path
 
 from core.writer import (
     is_package_exists, is_package_name_taken,
@@ -23,7 +22,6 @@ from core.writer import (
     remove_package, add_package, build_package_reference,
 )
 
-TP = Path("/tmp")
 
 WITH_PKGS = '''{ pkgs, ... }: {
   environment.systemPackages = with pkgs; [
@@ -83,40 +81,35 @@ class TestResolveIdentity:
 
 class TestIsPackageExists:
     def test_stable_match(self):
-        assert is_package_exists(STABLE_ONLY, "htop", TP, source="stable")
+        assert is_package_exists(STABLE_ONLY, "htop", source="stable")
 
     def test_stable_does_not_match_unstable(self):
-        assert not is_package_exists(
-            STABLE_ONLY, "htop", TP, source="unstable", unstable_var="unstable")
+        assert not is_package_exists(STABLE_ONLY, "htop", source="unstable", unstable_var="unstable")
 
     def test_unstable_does_not_match_stable(self):
-        assert not is_package_exists(
-            STABLE_ONLY, "htop", TP, source="unstable", unstable_var="unstable")
+        assert not is_package_exists(STABLE_ONLY, "htop", source="unstable", unstable_var="unstable")
 
     def test_unstable_match(self):
-        assert is_package_exists(
-            UNSTABLE_ONLY, "htop", TP, source="unstable", unstable_var="unstable")
+        assert is_package_exists(UNSTABLE_ONLY, "htop", source="unstable", unstable_var="unstable")
 
     def test_stable_reference_does_not_match_stable_source(self):
         # Passing an unstable reference name with source="stable" → False
-        assert not is_package_exists(
-            STABLE_ONLY, "unstable.htop", TP, source="stable", unstable_var="unstable")
+        assert not is_package_exists(STABLE_ONLY, "unstable.htop", source="stable", unstable_var="unstable")
 
     def test_both_sources_present(self):
-        assert is_package_exists(WITH_PKGS, "htop", TP, source="stable")
-        assert is_package_exists(
-            WITH_PKGS, "htop", TP, source="unstable", unstable_var="unstable")
+        assert is_package_exists(WITH_PKGS, "htop", source="stable")
+        assert is_package_exists(WITH_PKGS, "htop", source="unstable", unstable_var="unstable")
 
 
 class TestIsPackageNameTaken:
     def test_name_taken_stable(self):
-        assert is_package_name_taken(STABLE_ONLY, "htop", TP)
+        assert is_package_name_taken(STABLE_ONLY, "htop")
 
     def test_name_taken_unstable(self):
-        assert is_package_name_taken(UNSTABLE_ONLY, "htop", TP)
+        assert is_package_name_taken(UNSTABLE_ONLY, "htop")
 
     def test_name_not_taken(self):
-        assert not is_package_name_taken(STABLE_ONLY, "ripgrep", TP)
+        assert not is_package_name_taken(STABLE_ONLY, "ripgrep")
 
     def test_custom_var_name_taken(self):
         content = '''{ pkgs, ... }: {
@@ -124,20 +117,18 @@ class TestIsPackageNameTaken:
     up.htop
   ];
 }'''
-        assert is_package_name_taken(content, "htop", TP, unstable_var="up")
+        assert is_package_name_taken(content, "htop", unstable_var="up")
 
 
 class TestRemovePackageSourceIsolation:
     def test_remove_stable_preserves_unstable(self):
-        new, found = remove_package(
-            WITH_PKGS, "htop", TP, source="stable", unstable_var="unstable")
+        new, found = remove_package(WITH_PKGS, "htop", source="stable", unstable_var="unstable")
         assert found
         assert "unstable.htop" in new
         assert "\n    htop\n" not in new
 
     def test_remove_unstable_preserves_stable(self):
-        new, found = remove_package(
-            WITH_PKGS, "htop", TP, source="unstable", unstable_var="unstable")
+        new, found = remove_package(WITH_PKGS, "htop", source="unstable", unstable_var="unstable")
         assert found
         assert "\n    htop\n" in new
         assert "unstable.htop" not in new
@@ -149,28 +140,28 @@ class TestRemovePackageSourceIsolation:
     vim
   ];
 }'''
-        new, found = remove_package(content, "git", TP, source="stable")
+        new, found = remove_package(content, "git", source="stable")
         assert found
         assert "git" not in new
 
 
 class TestResolveRemoveTarget:
     def test_case_a_only_stable(self):
-        r = resolve_remove_target(STABLE_ONLY, "htop", TP, unstable_var="unstable")
+        r = resolve_remove_target(STABLE_ONLY, "htop", unstable_var="unstable")
         assert r.source == "stable"
 
     def test_case_b_only_unstable(self):
-        r = resolve_remove_target(UNSTABLE_ONLY, "htop", TP, unstable_var="unstable")
+        r = resolve_remove_target(UNSTABLE_ONLY, "htop", unstable_var="unstable")
         assert r.source == "unstable"
         assert r.reference == "unstable.htop"
 
     def test_case_c_both_ambiguous(self):
-        r = resolve_remove_target(WITH_PKGS, "htop", TP, unstable_var="unstable")
+        r = resolve_remove_target(WITH_PKGS, "htop", unstable_var="unstable")
         assert r.source == "ambiguous"
         assert len(r.matches) == 2
 
     def test_case_d_explicit_unstable(self):
-        r = resolve_remove_target(WITH_PKGS, "unstable.htop", TP, unstable_var="unstable")
+        r = resolve_remove_target(WITH_PKGS, "unstable.htop", unstable_var="unstable")
         assert r.source == "unstable"
         assert len(r.matches) == 1
 
@@ -180,7 +171,7 @@ class TestResolveRemoveTarget:
     up.htop
   ];
 }'''
-        r = resolve_remove_target(content, "htop", TP, unstable_var="up")
+        r = resolve_remove_target(content, "htop", unstable_var="up")
         assert r.source == "unstable"
         assert r.reference == "up.htop"
 
@@ -210,7 +201,7 @@ class TestBuildPackageReferenceNoDoublePrefix:
 
 class TestAddPackageDeduplication:
     def test_dedup_with_pkgs(self):
-        r = add_package(STABLE_ONLY, "htop", TP)
+        r = add_package(STABLE_ONLY, "htop")
         assert r.status == "no_change"
         assert r.content.count("htop") == 1
 
@@ -218,7 +209,7 @@ class TestAddPackageDeduplication:
         content = '''{ pkgs, ... }: {
   environment.systemPackages = [ pkgs.git ];
 }'''
-        r = add_package(content, "git", TP)
+        r = add_package(content, "git")
         assert r.status == "no_change"
         assert r.content.count("git") == 1
 
@@ -226,9 +217,8 @@ class TestAddPackageDeduplication:
 class TestInstallSemantics:
     def test_stable_vs_unstable_not_conflict(self):
         # stable request, only unstable.htop exists → no conflict
-        assert not is_package_exists(UNSTABLE_ONLY, "htop", TP, source="stable")
+        assert not is_package_exists(UNSTABLE_ONLY, "htop", source="stable")
 
     def test_unstable_vs_stable_conflict(self):
         # unstable request, only stable htop exists → name taken → conflict
-        assert is_package_name_taken(
-            STABLE_ONLY, "htop", TP, unstable_var="unstable")
+        assert is_package_name_taken(STABLE_ONLY, "htop", unstable_var="unstable")

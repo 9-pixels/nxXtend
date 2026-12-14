@@ -9,6 +9,18 @@ from main import (
 )
 
 
+def _flake(root) -> str:
+    """Create a flake.nix under *root* and return its path.
+
+    nx always rebuilds with --flake, so the handlers refuse to edit a package
+    file when the rebuild root has no flake.nix.
+    """
+    path = Path(root) / "flake.nix"
+    if not path.exists():
+        path.write_text("{}\n")
+    return str(path)
+
+
 def test_filter_packages():
     outputs = [FlakeOutput(name="vim", type="packages")]
     result = _filter_supported_outputs(outputs)
@@ -154,7 +166,7 @@ def test_install_rollback_on_rebuild_failure():
             "setup": {
                 "configuration_path": str(config_nix),
                 "flake_enabled": False,
-                "flake_path": str(Path(tmpdir) / "flake.nix"),
+                "flake_path": _flake(tmpdir),
             }
         }
 
@@ -187,7 +199,7 @@ def test_install_keeps_changes_on_success():
             "setup": {
                 "configuration_path": str(config_nix),
                 "flake_enabled": False,
-                "flake_path": str(Path(tmpdir) / "flake.nix"),
+                "flake_path": _flake(tmpdir),
             }
         }
 
@@ -222,7 +234,7 @@ def test_remove_rollback_on_rebuild_failure():
             "setup": {
                 "configuration_path": str(config_nix),
                 "flake_enabled": False,
-                "flake_path": str(Path(tmpdir) / "flake.nix"),
+                "flake_path": _flake(tmpdir),
             }
         }
 
@@ -246,7 +258,7 @@ def test_remove_keeps_changes_on_success():
             "setup": {
                 "configuration_path": str(config_nix),
                 "flake_enabled": False,
-                "flake_path": str(Path(tmpdir) / "flake.nix"),
+                "flake_path": _flake(tmpdir),
             }
         }
 

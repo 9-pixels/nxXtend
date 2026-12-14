@@ -262,7 +262,20 @@ def test_validate_setup_value():
     assert validate_setup_value("unstable_variable", "unstable")
     assert not validate_setup_value("unstable_variable", "")
     assert not validate_setup_value("unstable_variable", "123invalid")
-    
+
+    # flake_path and home_manager_path are used as Path(value).parent and read
+    # directly, so a relative path or a bare directory resolves to the wrong
+    # place and must be rejected rather than accepted as-is.
+    assert validate_setup_value("flake_path", "/etc/nixos/flake.nix")
+    assert not validate_setup_value("flake_path", "flake.nix")
+    assert not validate_setup_value("flake_path", "/etc/nixos")
+    assert not validate_setup_value("flake_path", "/etc/nixos/flake.lock")
+    assert not validate_setup_value("flake_path", "")
+
+    assert validate_setup_value("home_manager_path", "/etc/nixos/home.nix")
+    assert not validate_setup_value("home_manager_path", "home.nix")
+    assert not validate_setup_value("home_manager_path", "/etc/nixos")
+
     print("  ✓ validate_setup_value works correctly")
 
 

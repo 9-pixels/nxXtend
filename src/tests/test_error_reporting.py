@@ -36,6 +36,18 @@ from ui.display import show_command_error, show_error, timeout_detail
 import main as main_mod
 
 
+def _flake(root) -> str:
+    """Create a flake.nix under *root* and return its path.
+
+    nx always rebuilds with --flake, so the handlers refuse to edit a package
+    file when the rebuild root has no flake.nix.
+    """
+    path = Path(root) / "flake.nix"
+    if not path.exists():
+        path.write_text("{}\n")
+    return str(path)
+
+
 SYS = '{  environment.systemPackages = with pkgs; [\n    git\n  ];\n}'
 HOME = '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n  ];\n}'
 FLAKE = '{\n  inputs = {\n    nixpkgs.url = "github:NixOS/nixpkgs";\n  };\n  outputs = { nixpkgs, ... }: {\n  };\n}\n'
@@ -246,7 +258,7 @@ def test_get_current_system_timeout_falls_back():
 
 def _upgrade_config(tmp_path):
     return {"setup": {"flake_enabled": True,
-                      "flake_path": str(Path(tmp_path) / "flake.nix")}}
+                      "flake_path": _flake(tmp_path)}}
 
 
 def test_flake_update_failure_is_not_reported_as_a_rebuild():
@@ -285,7 +297,7 @@ def _config(td, flake_enabled=True):
     return {"setup": {
         "configuration_path": str(Path(td) / "configuration.nix"),
         "flake_enabled": flake_enabled,
-        "flake_path": str(Path(td) / "flake.nix"),
+        "flake_path": _flake(td),
         "home_manager_enabled": True,
         "home_manager_path": str(Path(td) / "home.nix"),
         "unstable_variable": "unstable",
@@ -354,7 +366,7 @@ def test_executor_reports_an_add_package_exception(tmp_path):
 def test_add_package_exception_carries_its_text():
     """The writer reports through AddResult; it does not print."""
     with patch("core.writer.add_package_with_pkgs", side_effect=RuntimeError("boom")):
-        res = add_package(SYS, "git", Path("/tmp"))
+        res = add_package(SYS, "git")
     assert res.status == "error"
     assert "boom" in res.error
 
@@ -365,7 +377,7 @@ def test_install_reports_an_add_package_exception(tmp_path):
     config_nix.write_text(SYS)
     config = {"setup": {"configuration_path": str(config_nix),
                         "flake_enabled": False,
-                        "flake_path": str(tmp_path / "flake.nix")}}
+                        "flake_path": _flake(tmp_path)}}
 
     pkg = MagicMock()
     pkg.name = "vim"
@@ -396,7 +408,7 @@ def test_install_rollback_failure_is_reported():
         config_nix.write_text(SYS)
         config = {"setup": {"configuration_path": str(config_nix),
                             "flake_enabled": False,
-                            "flake_path": str(Path(tmpdir) / "flake.nix")}}
+                            "flake_path": _flake(tmpdir)}}
 
         pkg = MagicMock()
         pkg.name = "vim"
@@ -425,7 +437,7 @@ def test_remove_rollback_failure_is_reported(tmp_path):
     config_nix.write_text(SYS)
     config = {"setup": {"configuration_path": str(config_nix),
                         "flake_enabled": False,
-                        "flake_path": str(tmp_path / "flake.nix")}}
+                        "flake_path": _flake(tmp_path)}}
 
     with patch("main.subprocess.run") as mock_run, \
          patch("main.backup_files"), \
