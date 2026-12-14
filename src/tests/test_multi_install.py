@@ -31,6 +31,7 @@ def _config(tmp_path):
     config_nix.write_text(SYS)
     return {"setup": {"configuration_path": str(config_nix),
                       "flake_enabled": False,
+                      "flake_path": str(tmp_path / "flake.nix"),
                       "home_manager_enabled": False,
                       "unstable_variable": "unstable"}}
 

@@ -371,7 +371,8 @@ def test_main_remove_unsupported_format(tmp_path):
 
     conf = tmp_path / "configuration.nix"
     conf.write_text('{\n  environment.systemPackages = import ./pkgs.nix;\n}')
-    cfg = {"setup": {"configuration_path": str(conf), "flake_enabled": False}}
+    cfg = {"setup": {"configuration_path": str(conf), "flake_enabled": False,
+                     "flake_path": str(tmp_path / "flake.nix")}}
     with patch("main.show_unsupported_format") as ms, \
          patch("main.is_package_exists") as mie, \
          redirect_stdout(io.StringIO()):

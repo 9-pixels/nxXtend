@@ -7,7 +7,7 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 from rich.console import Console
-from core.config import CONFIG_FILE, is_setup_done, load_config
+from core.config import CONFIG_FILE, is_setup_done, load_config, rebuild_root
 from core.manager import resolve_packages
 from api.errors import PackageSearchFailed
 from core.target import (
@@ -122,7 +122,7 @@ def handle_install(pkg_names: list[str], config: dict, requested: Target | None 
         return
     info = resolve_target_info(config, target)
     config_file = info.file
-    config_dir = config_file.parent
+    config_dir = rebuild_root(config)
 
     source = show_source_select()
     if source == 0:
@@ -232,7 +232,7 @@ def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
         return
     info = resolve_target_info(config, target)
     config_file = info.file
-    config_dir = config_file.parent
+    config_dir = rebuild_root(config)
     if not config_file.exists():
         console.print(f"\n  configuration file not found: {config_file}\n")
         return
@@ -294,8 +294,7 @@ def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
             )
 
 def handle_upgrade(config: dict):
-    config_file = Path(config["setup"]["configuration_path"])
-    config_dir = config_file.parent
+    config_dir = rebuild_root(config)
     show_rebuild_start()
     result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(config_dir)])
     show_rebuild_done(result.returncode == 0)
@@ -405,7 +404,7 @@ def handle_flakes_remove(name: str, config: dict, requested: Target | None = Non
 
     flake_file = Path(config["setup"]["flake_path"])
     flake_lock_file = flake_file.parent / "flake.lock"
-    config_dir = flake_file.parent
+    config_dir = rebuild_root(config)
     flake_name = name.split("/")[-1] if "/" in name else name
 
     target_file = target_info.file
@@ -503,8 +502,7 @@ def handle_flakes_upgrade(config: dict):
     if not _check_flakes_enabled(config):
         return
 
-    flake_path = Path(config["setup"]["flake_path"])
-    flake_dir = flake_path.parent
+    flake_dir = rebuild_root(config)
 
     # Updating inputs is a distinct step from rebuilding: it has its own
     # failure mode and its own message, and it must never be reported as a

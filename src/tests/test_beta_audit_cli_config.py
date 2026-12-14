@@ -16,8 +16,6 @@ from core import config as cfg
 from core.target import Target
 from core.writer import backup_files, restore_files
 
-import main as m
-
 
 @pytest.fixture
 def sandbox_config(tmp_path):
@@ -270,11 +268,3 @@ def test_same_basename_files_collide_in_flat_backup(tmp_path):
     f2.write_text("HOME-DIR")
     backup_files([f1, f2], backup_dir=tmp_path / "bk")
     assert (tmp_path / "bk" / "configuration.nix").read_text() == "HOME-DIR"
-
-
-# ── [D] handle_upgrade rebuild-dir derivation (informational) ───────────────
-
-def test_upgrade_derives_flake_dir_from_configuration_path():
-    src = inspect.getsource(m.handle_upgrade)
-    assert "configuration_path" in src
-    assert "flake_path" not in src

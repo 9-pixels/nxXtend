@@ -144,6 +144,7 @@ def test_handle_install_reports_a_total_search_failure(tmp_path):
     config_nix.write_text(SYS)
     config = {"setup": {"configuration_path": str(config_nix),
                         "flake_enabled": False,
+                        "flake_path": str(tmp_path / "flake.nix"),
                         "home_manager_enabled": False,
                         "unstable_variable": "unstable"}}
 

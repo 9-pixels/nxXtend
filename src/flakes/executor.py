@@ -4,6 +4,7 @@
 import subprocess
 from pathlib import Path
 from flakes.models import InstallationPlan
+from core.config import rebuild_root
 from core.target import Target, SYSTEM_BLOCK, HOME_BLOCK
 from ui.display import show_error, show_unsupported_format
 from core.writer import (
@@ -69,10 +70,13 @@ def execute(plans: list[InstallationPlan], config: dict,
             target_file = Path(config["setup"]["configuration_path"])
             target_block = SYSTEM_BLOCK
 
+    # The rebuild root is the flake directory, never the edited file's
+    # directory: package lists may live in a subdirectory of the flake root.
+    config_dir = rebuild_root(config)
+
     if flake_enabled:
         flake_file = Path(config["setup"]["flake_path"])
         flake_lock_file = flake_file.parent / "flake.lock"
-        config_dir = flake_file.parent
 
         if not flake_file.exists() or not target_file.exists():
             return False
@@ -87,7 +91,6 @@ def execute(plans: list[InstallationPlan], config: dict,
     else:
         flake_file = None
         flake_lock_file = None
-        config_dir = target_file.parent
 
         if not target_file.exists():
             return False

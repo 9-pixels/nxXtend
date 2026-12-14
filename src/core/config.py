@@ -168,6 +168,24 @@ def load_config() -> dict:
     return toml.loads(CONFIG_FILE.read_text())
 
 
+def rebuild_root(config: dict) -> Path:
+    """Return the directory to pass to ``nixos-rebuild --flake``.
+
+    With flake management on, ``flake_path`` names the flake that builds the
+    system, so its directory is the root. With it off, the setup wizard never
+    asks for ``flake_path`` and the stored value is only the default, so the
+    one directory the user actually named is ``configuration_path``'s.
+
+    Neither case may use the edited file's directory: package lists and Home
+    Manager files routinely live in subdirectories of the root, and a rebuild
+    pointed at such a subdirectory fails after the edit was already written.
+    """
+    setup = config["setup"]
+    if setup["flake_enabled"]:
+        return Path(setup["flake_path"]).parent
+    return Path(setup["configuration_path"]).parent
+
+
 def is_setup_done() -> bool:
     """Check if the user has completed initial setup."""
     if not CONFIG_FILE.exists():

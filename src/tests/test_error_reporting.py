@@ -364,7 +364,8 @@ def test_install_reports_an_add_package_exception(tmp_path):
     config_nix = tmp_path / "configuration.nix"
     config_nix.write_text(SYS)
     config = {"setup": {"configuration_path": str(config_nix),
-                        "flake_enabled": False}}
+                        "flake_enabled": False,
+                        "flake_path": str(tmp_path / "flake.nix")}}
 
     pkg = MagicMock()
     pkg.name = "vim"
@@ -394,7 +395,8 @@ def test_install_rollback_failure_is_reported():
         config_nix = Path(tmpdir) / "configuration.nix"
         config_nix.write_text(SYS)
         config = {"setup": {"configuration_path": str(config_nix),
-                            "flake_enabled": False}}
+                            "flake_enabled": False,
+                            "flake_path": str(Path(tmpdir) / "flake.nix")}}
 
         pkg = MagicMock()
         pkg.name = "vim"
@@ -422,7 +424,8 @@ def test_remove_rollback_failure_is_reported(tmp_path):
     config_nix = tmp_path / "configuration.nix"
     config_nix.write_text(SYS)
     config = {"setup": {"configuration_path": str(config_nix),
-                        "flake_enabled": False}}
+                        "flake_enabled": False,
+                        "flake_path": str(tmp_path / "flake.nix")}}
 
     with patch("main.subprocess.run") as mock_run, \
          patch("main.backup_files"), \

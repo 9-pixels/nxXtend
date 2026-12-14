@@ -154,6 +154,7 @@ def test_install_rollback_on_rebuild_failure():
             "setup": {
                 "configuration_path": str(config_nix),
                 "flake_enabled": False,
+                "flake_path": str(Path(tmpdir) / "flake.nix"),
             }
         }
 
@@ -186,6 +187,7 @@ def test_install_keeps_changes_on_success():
             "setup": {
                 "configuration_path": str(config_nix),
                 "flake_enabled": False,
+                "flake_path": str(Path(tmpdir) / "flake.nix"),
             }
         }
 
@@ -220,6 +222,7 @@ def test_remove_rollback_on_rebuild_failure():
             "setup": {
                 "configuration_path": str(config_nix),
                 "flake_enabled": False,
+                "flake_path": str(Path(tmpdir) / "flake.nix"),
             }
         }
 
@@ -243,6 +246,7 @@ def test_remove_keeps_changes_on_success():
             "setup": {
                 "configuration_path": str(config_nix),
                 "flake_enabled": False,
+                "flake_path": str(Path(tmpdir) / "flake.nix"),
             }
         }
 
