@@ -7,7 +7,7 @@ from pathlib import Path
 from flakes.models import InstallationPlan
 from core.config import rebuild_root
 from core.target import Target, SYSTEM_BLOCK, HOME_BLOCK
-from ui.display import show_error, show_unsupported_format
+from ui.display import show_error, show_rebuild_start, show_unsupported_format
 from core.writer import (
     read_config, backup_files, restore_files,
     add_flake, add_flake_overlay, add_package, build_package_reference,
@@ -27,10 +27,16 @@ class ExecutionResult:
     rollback could not return to their original content because no backup
     existed for them: after a failed rebuild they still hold this run's edits,
     so the caller must not describe the rollback as clean.
+
+    ``reason`` is set only when the transaction never started — no plan to run,
+    a missing flake, a missing target file. Without it those refusals reached
+    the caller as a bare ``False``, which the UI could not tell apart from a
+    failed rebuild and therefore reported as one.
     """
 
     succeeded: bool
     unrestored: tuple[Path, ...] = ()
+    reason: str | None = None
 
 
 def execute(plans: list[InstallationPlan], config: dict,
@@ -67,7 +73,7 @@ def execute(plans: list[InstallationPlan], config: dict,
     """
     plans = [plan for plan in plans if plan.action not in _UNEXECUTABLE]
     if not plans:
-        return ExecutionResult(False)
+        return ExecutionResult(False, reason="no plan survived filtering")
 
     flake_enabled = config["setup"]["flake_enabled"]
     home_manager_enabled = config["setup"].get("home_manager_enabled", False)
@@ -99,7 +105,8 @@ def execute(plans: list[InstallationPlan], config: dict,
         flake_lock_file = flake_file.parent / "flake.lock"
 
         if not flake_file.exists() or not target_file.exists():
-            return ExecutionResult(False)
+            missing = flake_file if not flake_file.exists() else target_file
+            return ExecutionResult(False, reason=f"file not found: {missing}")
 
         files = [flake_file, target_file]
         if flake_lock_file.exists():
@@ -113,7 +120,7 @@ def execute(plans: list[InstallationPlan], config: dict,
         flake_lock_file = None
 
         if not target_file.exists():
-            return ExecutionResult(False)
+            return ExecutionResult(False, reason=f"file not found: {target_file}")
 
         files = [target_file]
         backup_files(files)
@@ -208,6 +215,10 @@ def execute(plans: list[InstallationPlan], config: dict,
         show_error("failed to write configuration files", repr(exc))
         return ExecutionResult(False, tuple(unrestored))
 
+    # Printed here, after every refusal has already returned, so the line never
+    # describes a rebuild that does not run. execute() is the only place that
+    # knows whether it will: the caller cannot tell from a failed return alone.
+    show_rebuild_start()
     result = subprocess.run(
         ["nixos-rebuild", "switch", "--flake", str(flake_root)]
     )

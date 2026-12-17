@@ -414,9 +414,11 @@ def handle_flakes_install(url: str, config: dict, requested: Target | None = Non
 
     # 7 — executor: the whole selection is a single transaction
     #     (target flows through: input → flake.nix, references → target file)
-    show_rebuild_start()
     outcome = execute(plans, config, target=target)
-    show_rebuild_done(outcome.succeeded, [str(p) for p in outcome.unrestored])
+    if outcome.reason:
+        show_error("nothing was changed", outcome.reason)
+    else:
+        show_rebuild_done(outcome.succeeded, [str(p) for p in outcome.unrestored])
 
 def handle_flakes_remove(name: str, config: dict, requested: Target | None = None):
     if not _check_flakes_enabled(config):

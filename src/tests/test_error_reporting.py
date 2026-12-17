@@ -565,3 +565,53 @@ def test_clean_rollback_still_says_changes_were_reverted(tmp_path):
     out = buf.getvalue()
     assert "changes reverted" in out, out
     assert "had no backup" not in out, out
+
+
+# ── silent refusals (item 7) ────────────────────────────────────────────────
+
+def test_executor_with_no_runnable_plan_says_so(tmp_path):
+    """An empty plan list is a refusal, not a failure the user can act on."""
+    outcome = execute([], _config(tmp_path))
+    assert outcome.succeeded is False
+    assert outcome.reason is not None
+    assert "plan" in outcome.reason
+
+
+def test_executor_reports_a_missing_flake_file(tmp_path):
+    cfg = _config(tmp_path)
+    Path(cfg["setup"]["flake_path"]).unlink()
+    outcome = execute([_plan()], cfg)
+    assert outcome.succeeded is False
+    assert "flake.nix" in (outcome.reason or "")
+
+
+def test_executor_reports_a_missing_target_file(tmp_path):
+    """home_manager_enabled off, so the target is configuration.nix — absent here."""
+    cfg = _config(tmp_path)
+    cfg["setup"]["home_manager_enabled"] = False
+    outcome = execute([_plan()], cfg)
+    assert outcome.succeeded is False
+    assert "configuration.nix" in (outcome.reason or "")
+
+
+def test_missing_flake_is_reported_without_claiming_a_rebuild(tmp_path):
+    """A refusal must not print 'running nixos-rebuild' for a build that never ran."""
+    Path(tmp_path, "configuration.nix").write_text(SYS)
+    cfg = _config(tmp_path)
+    cfg["setup"]["home_manager_enabled"] = False
+    Path(cfg["setup"]["flake_path"]).unlink()   # refused inside execute()
+    buf = io.StringIO()
+    with patch("main.parse_flake_url",
+               return_value=FlakeSource(url="github:x/y")), \
+         patch("main.get_metadata",
+               return_value=FlakeSource(url="github:x/y")), \
+         patch("main.get_current_system", return_value="x86_64-linux"), \
+         patch("main.discover", return_value=[_plan().output]), \
+         patch("main.show_results_flake", return_value=[_plan().output]), \
+         patch("main.show_summary", return_value=True), \
+         redirect_stdout(buf):
+        main_mod.handle_flakes_install("github:x/y", cfg)
+    out = buf.getvalue()
+    assert "running nixos-rebuild" not in out, out
+    assert "nothing was changed" in out, out
+    assert "flake.nix" in out, out
