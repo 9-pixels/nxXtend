@@ -9,7 +9,7 @@ from core.config import rebuild_root
 from core.target import Target, SYSTEM_BLOCK, HOME_BLOCK
 from ui.display import show_error, show_rebuild_start, show_unsupported_format
 from core.writer import (
-    read_config, backup_files, restore_files,
+    read_config, backup_files, restore_files, write_config,
     add_flake, add_flake_overlay, add_package, build_package_reference,
     detect_format, resolve_package_block,
 )
@@ -208,8 +208,8 @@ def execute(plans: list[InstallationPlan], config: dict,
 
     try:
         if flake_file and flake_content is not None:
-            flake_file.write_text(flake_content)
-        target_file.write_text(target_content)
+            write_config(flake_file, flake_content)
+        write_config(target_file, target_content)
     except Exception as exc:
         unrestored = restore_files(files)
         show_error("failed to write configuration files", repr(exc))

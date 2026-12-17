@@ -1,6 +1,10 @@
+import errno
 import hashlib
+import os
 import re
 import shutil
+import stat
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from models.package import Package
@@ -204,6 +208,67 @@ def detect_format(content: str, block: str = "environment.systemPackages") -> st
 def read_config(path: Path) -> str:
     """Read the configuration file content."""
     return path.read_text()
+
+
+def write_config(path: Path, content: str) -> None:
+    """Write *content* to *path* atomically.
+
+    ``write_text`` truncates before it writes, so a crash in that window leaves
+    a half-written Nix file that cannot be rebuilt. Here the content goes to a
+    temporary file in the same directory and is moved into place with
+    ``os.replace``, which is atomic within one filesystem: the destination is
+    either the old content or the new one, never a mix.
+
+    ``fsync`` before the replace is what makes that survive a power loss rather
+    than just a process crash — without it the rename can reach disk before the
+    data it names.
+
+    The permission mask is copied from the file being replaced. ``mkstemp``
+    creates with 0600, and these are root-owned system files that other users
+    read; replacing one without restoring its mode would lock them out.
+
+    A file that existed when the write began and is gone before the replace
+    raises: recreating it would silently resurrect a file someone deleted. A
+    path that never existed is simply created, with the mode ``open`` would
+    have given it.
+    """
+    path = Path(path)
+
+    # One stat decides both questions: the mode to preserve, and whether there
+    # is an original at all. Two separate calls (exists then copymode) would be
+    # a check-then-use gap; a single call cannot drift.
+    try:
+        original_mode = stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        original_mode = None  # a new file: nothing to preserve or protect
+
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.",
+                                    suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as tmp:
+            tmp.write(content)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+
+        if original_mode is None:
+            # Match what open() would have produced: 0666 masked by the umask.
+            umask = os.umask(0)
+            os.umask(umask)
+            os.chmod(tmp_name, 0o666 & ~umask)
+        else:
+            # The file existed when this write began. If it is gone now it was
+            # removed mid-write, and creating it here would silently resurrect a
+            # file someone deliberately deleted.
+            if not path.exists():
+                raise FileNotFoundError(
+                    errno.ENOENT, "file removed during write", str(path)
+                )
+            os.chmod(tmp_name, original_mode)
+
+        os.replace(tmp_name, path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
 
 
 def _backup_path(file: Path, backup_dir: Path) -> Path:

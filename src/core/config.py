@@ -6,6 +6,8 @@ import re
 import toml
 from pathlib import Path
 
+from core.writer import write_config
+
 # User config directory and file location
 # Uses SUDO_USER if available (when running with sudo), otherwise falls back to USER.
 # This ensures the config is stored in the actual user's home, not root's.
@@ -169,7 +171,7 @@ def validate_and_repair() -> list[str]:
         setup_done=str(setup_done).lower(),
     )
     
-    CONFIG_FILE.write_text(content)
+    write_config(CONFIG_FILE, content)
     return repaired
 
 
@@ -185,7 +187,7 @@ def create_fresh_config():
         unstable_variable=SETUP_DEFAULTS["unstable_variable"],
         setup_done="false",
     )
-    CONFIG_FILE.write_text(content)
+    write_config(CONFIG_FILE, content)
 
 
 def load_config() -> tuple[dict, list[str]]:
@@ -250,7 +252,7 @@ def mark_setup_complete():
         existing["meta"] = {}
     existing["meta"]["setup_done"] = True
     
-    CONFIG_FILE.write_text(toml.dumps(existing))
+    write_config(CONFIG_FILE, toml.dumps(existing))
 
 
 def save_config(**kwargs):
@@ -277,4 +279,4 @@ def save_config(**kwargs):
         unstable_variable=unstable_variable,
         setup_done="true",
     )
-    CONFIG_FILE.write_text(content)
+    write_config(CONFIG_FILE, content)

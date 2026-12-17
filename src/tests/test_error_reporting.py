@@ -314,7 +314,7 @@ def test_executor_write_failure_is_reported(tmp_path):
     with patch("flakes.executor.subprocess.run") as mr, \
          patch("flakes.executor.backup_files"), \
          patch("flakes.executor.restore_files"), \
-         patch("pathlib.Path.write_text", side_effect=OSError("disk full")), \
+         patch("flakes.executor.write_config", side_effect=OSError("disk full")), \
          patch("flakes.executor.show_error") as mock_show:
         mr.return_value = MagicMock(returncode=0)
         ok = execute([_plan()], _config(tmp_path))
@@ -499,7 +499,7 @@ def test_flakes_remove_write_failure_is_reported(tmp_path):
     with patch("main.subprocess.run") as mock_run, \
          patch("main.backup_files"), \
          patch("main.restore_files"), \
-         patch("pathlib.Path.write_text", side_effect=OSError("read-only fs")), \
+         patch("main.write_config", side_effect=OSError("read-only fs")), \
          patch("main.show_error") as mock_show:
         mock_run.return_value = MagicMock(returncode=0)
         main_mod.handle_flakes_remove("repo", config)

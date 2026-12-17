@@ -34,6 +34,7 @@ from core.writer import (
     resolve_identity,
     resolve_remove_target,
     restore_files,
+    write_config,
 )
 
 from flakes.discovery import (
@@ -234,7 +235,7 @@ def handle_install(pkg_names: list[str], config: dict, requested: Target | None 
             restore_files([config_file])
             return
         content = result.content
-    config_file.write_text(content)
+    write_config(config_file, content)
     show_rebuild_start()
     result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_root)])
     if result.returncode == 0:
@@ -304,7 +305,7 @@ def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
     if not found:
         console.print(f"\n  could not remove '{pkg_name}'\n")
         return
-    config_file.write_text(new_content)
+    write_config(config_file, new_content)
     show_rebuild_start()
     result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_root)])
     if result.returncode == 0:
@@ -505,9 +506,9 @@ def handle_flakes_remove(name: str, config: dict, requested: Target | None = Non
         if keep_input:
             pass  # input kept — flake.nix content unchanged
         else:
-            flake_file.write_text(new_content)
+            write_config(flake_file, new_content)
         if target_file.exists() and target_content is not None:
-            target_file.write_text(target_content)
+            write_config(target_file, target_content)
     except Exception as exc:
         restore_files(files)
         show_error("transaction failed during write — changes reverted", repr(exc))
