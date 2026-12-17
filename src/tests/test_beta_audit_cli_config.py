@@ -238,17 +238,19 @@ def test_backup_restore_roundtrip(tmp_path):
     assert f2.read_text() == "B-content"
 
 
-def test_second_backup_overwrites_first(tmp_path):
+def test_second_backup_replaces_the_slot_with_the_pre_transaction_state(tmp_path):
+    """Rollback returns to the start of THIS transaction, not of an older one.
+
+    The slot is per-file and deliberately overwritten on each run: after the
+    second run begins, the state to restore is the one that run started from.
+    """
     f1 = tmp_path / "a.nix"
     f1.write_text("A-content")
     backup_files([f1], backup_dir=tmp_path / "bk")
     f1.write_text("A-mangled")
-    # second transaction overwrites the backup with MANGLED content
     backup_files([f1], backup_dir=tmp_path / "bk")
     f1.write_text("A-worse")
     restore_files([f1], backup_dir=tmp_path / "bk")
-    # Documented design: the single backup slot holds the MANGLED intermediate,
-    # so the prior good state is lost.
     assert f1.read_text() == "A-mangled"
 
 
@@ -258,7 +260,7 @@ def test_default_backup_dir_is_hardcoded():
     assert "/etc/nixos/.nx-backup" in src
 
 
-def test_same_basename_files_collide_in_flat_backup(tmp_path):
+def test_same_basename_files_are_kept_apart_in_the_backup(tmp_path):
     d1, d2 = tmp_path / "sys", tmp_path / "home"
     d1.mkdir()
     d2.mkdir()
@@ -267,4 +269,6 @@ def test_same_basename_files_collide_in_flat_backup(tmp_path):
     f2 = d2 / "configuration.nix"
     f2.write_text("HOME-DIR")
     backup_files([f1, f2], backup_dir=tmp_path / "bk")
-    assert (tmp_path / "bk" / "configuration.nix").read_text() == "HOME-DIR"
+    backups = sorted(p.name for p in (tmp_path / "bk").iterdir())
+    assert len(backups) == 2
+    assert all(name.startswith("configuration.nix.") for name in backups)

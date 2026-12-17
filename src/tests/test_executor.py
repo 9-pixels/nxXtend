@@ -39,7 +39,7 @@ def test_unsupported_returns_false_without_rebuild():
     config = {"setup": {"flake_enabled": False}}
     with patch("flakes.executor.subprocess.run") as mock_run:
         result = execute([plan], config)
-    assert result is False
+    assert result.succeeded is False
     mock_run.assert_not_called()
 
 
@@ -48,7 +48,7 @@ def test_configure_home_returns_false_without_rebuild():
     config = {"setup": {"flake_enabled": False}}
     with patch("flakes.executor.subprocess.run") as mock_run:
         result = execute([plan], config)
-    assert result is False
+    assert result.succeeded is False
     mock_run.assert_not_called()
 
 
@@ -57,7 +57,7 @@ def test_missing_flake_file_returns_false():
     with tempfile.TemporaryDirectory() as tmpdir:
         config = make_config(tmpdir, flake_enabled=True)
         result = execute([plan], config)
-    assert result is False
+    assert result.succeeded is False
 
 
 def test_install_works_with_flakes_disabled():
@@ -72,7 +72,7 @@ def test_install_works_with_flakes_disabled():
             with patch("flakes.executor.backup_files"):
                 mock_run.return_value = MagicMock(returncode=0)
                 result = execute([plan], config)
-        assert result is True
+        assert result.succeeded is True
 
 
 def test_install_works_with_flakes_enabled():
@@ -90,7 +90,7 @@ def test_install_works_with_flakes_enabled():
                 with patch("flakes.executor.restore_files"):
                     mock_run.return_value = MagicMock(returncode=0)
                     result = execute([plan], config)
-        assert result is True
+        assert result.succeeded is True
 
 
 def test_flake_install_unsupported_format_rolls_back_no_rebuild():
@@ -108,7 +108,7 @@ def test_flake_install_unsupported_format_rolls_back_no_rebuild():
                 with patch("flakes.executor.restore_files") as mock_restore:
                     mock_run.return_value = MagicMock(returncode=0)
                     result = execute([plan], config)
-        assert result is False, "must not succeed on unsupported format"
+        assert result.succeeded is False, "must not succeed on unsupported format"
         mock_restore.assert_called_once(), "backups must be restored"
         mock_run.assert_not_called(), "rebuild must not happen"
 
@@ -127,7 +127,7 @@ def test_install_works_with_home_manager_enabled():
                 with patch("flakes.executor.restore_files"):
                     mock_run.return_value = MagicMock(returncode=0)
                     result = execute([plan], config)
-        assert result is True
+        assert result.succeeded is True
 
 
 def test_configure_nixos_module():
@@ -145,7 +145,7 @@ def test_configure_nixos_module():
                 with patch("flakes.executor.restore_files"):
                     mock_run.return_value = MagicMock(returncode=0)
                     result = execute([plan], config)
-        assert result is True
+        assert result.succeeded is True
 
 
 def test_overlay():
@@ -161,7 +161,7 @@ def test_overlay():
                 with patch("flakes.executor.restore_files"):
                     mock_run.return_value = MagicMock(returncode=0)
                     result = execute([plan], config)
-        assert result is True
+        assert result.succeeded is True
 
 
 def test_flake_path_from_config():
@@ -182,7 +182,7 @@ def test_flake_path_from_config():
                 with patch("flakes.executor.restore_files"):
                     mock_run.return_value = MagicMock(returncode=0)
                     result = execute([plan], config)
-        assert result is True
+        assert result.succeeded is True
 
 
 # ── Flake target routing (Step 4) ──────────────────────────────────────────
@@ -233,7 +233,7 @@ def test_home_target_routes_reference_to_home_nix():
     """nx flakes -H <repo>: input → flake.nix, reference → home.packages"""
     with tempfile.TemporaryDirectory() as tmpdir:
         result, flake_out, sys_out, home_out = _run_install(tmpdir, target=Target.HOME)
-        assert result is True
+        assert result.succeeded is True
         assert 'url = "github:user/repo"' in flake_out, (
             "flake input must be in flake.nix"
         )
@@ -248,7 +248,7 @@ def test_home_target_reference_is_inside_home_packages():
     """The reference must be inside the home.packages list, not appended elsewhere."""
     with tempfile.TemporaryDirectory() as tmpdir:
         result, flake_out, sys_out, home_out = _run_install(tmpdir, target=Target.HOME)
-        assert result is True
+        assert result.succeeded is True
         # reference line sits between home.packages = [ and its closing ]
         import re
 
@@ -267,7 +267,7 @@ def test_system_target_routes_reference_to_configuration_nix():
         result, flake_out, sys_out, home_out = _run_install(
             tmpdir, target=Target.SYSTEM
         )
-        assert result is True
+        assert result.succeeded is True
         assert 'url = "github:user/repo"' in flake_out
         assert "inputs.repo.packages" in sys_out, (
             "reference must be in configuration.nix"
@@ -282,7 +282,7 @@ def test_system_target_overrides_home_manager_inference():
         result, flake_out, sys_out, home_out = _run_install(
             tmpdir, target=Target.SYSTEM, home_manager_enabled=True
         )
-        assert result is True
+        assert result.succeeded is True
         assert "inputs.repo.packages" in sys_out, (
             "SYSTEM target must win over HM inference"
         )
@@ -295,7 +295,7 @@ def test_legacy_none_target_keeps_hm_inference():
         result, flake_out, sys_out, home_out = _run_install(
             tmpdir, target=None, home_manager_enabled=True
         )
-        assert result is True
+        assert result.succeeded is True
         assert "inputs.repo.packages" in home_out
         assert "inputs.repo.packages" not in sys_out
 
@@ -307,7 +307,7 @@ def test_home_target_plain_list_syntax():
         result, flake_out, sys_out, home_out = _run_install(
             tmpdir, target=Target.HOME, home_text=plain
         )
-        assert result is True
+        assert result.succeeded is True
         assert "inputs.repo.packages" in home_out
 
 
@@ -318,7 +318,7 @@ def test_home_target_missing_home_nix_fails_cleanly():
         result, flake_out, sys_out, home_out = _run_install(
             tmpdir, target=Target.HOME, create_home=False
         )
-        assert result is False
+        assert result.succeeded is False
         assert "inputs.repo.packages" not in sys_out, "must not write to wrong file"
         assert "inputs.repo" not in flake_out or "url" not in flake_out
 
@@ -329,7 +329,7 @@ def test_system_target_missing_configuration_nix_fails_cleanly():
         result, flake_out, sys_out, home_out = _run_install(
             tmpdir, target=Target.SYSTEM, create_sys=False
         )
-        assert result is False
+        assert result.succeeded is False
         assert "inputs.repo.packages" not in home_out, "must not write to wrong file"
 
 
@@ -341,7 +341,7 @@ def test_home_target_missing_home_packages_block():
         result, flake_out, sys_out, home_out = _run_install(
             tmpdir, target=Target.HOME, home_text=no_block
         )
-        assert result is False
+        assert result.succeeded is False
         assert home_out == no_block, "home.nix must remain byte-for-byte unchanged"
         assert "home.packages" not in home_out, "nx must not create the block"
         assert "inputs.repo.packages" not in home_out
@@ -358,6 +358,6 @@ def test_backward_compat_system_flake_unchanged():
         result, flake_out, sys_out, home_out = _run_install(
             tmpdir, target=None, home_manager_enabled=False
         )
-        assert result is True
+        assert result.succeeded is True
         assert "inputs.repo.packages" in sys_out
         assert "inputs.repo.packages" not in home_out

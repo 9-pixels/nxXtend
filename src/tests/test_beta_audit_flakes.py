@@ -305,13 +305,13 @@ def test_executor_missing_flake_nix(tmp_path):
     if Path(tmp_path, "flake.nix").exists():
         Path(tmp_path, "flake.nix").unlink()
     ok, cmd = run_exec(tmp_path, make_plan(), make_config(tmp_path))
-    assert ok is False and cmd is None, f"ok={ok} cmd={cmd}"
+    assert ok.succeeded is False and cmd is None, f"ok={ok} cmd={cmd}"
 
 
 def test_executor_home_target_without_home_nix(tmp_path):
     setup_env(tmp_path, sys_text=SYS, home_text=None)
     ok, cmd = run_exec(tmp_path, make_plan(), make_config(tmp_path), target=Target.HOME)
-    assert ok is False and cmd is None, f"ok={ok} cmd={cmd}"
+    assert ok.succeeded is False and cmd is None, f"ok={ok} cmd={cmd}"
 
 
 def test_executor_overlay_with_home_target(tmp_path):

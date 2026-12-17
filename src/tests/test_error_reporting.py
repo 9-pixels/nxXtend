@@ -30,6 +30,7 @@ from core.writer import AddResult, add_flake, add_package
 from flakes.discovery import _probe_output_type, discover, get_current_system
 from flakes.executor import execute
 from flakes.models import FlakeOutput, FlakeSource, InstallationPlan
+from models.package import Package
 from flakes.resolver import get_metadata
 from ui.display import show_command_error, show_error, timeout_detail
 
@@ -317,7 +318,7 @@ def test_executor_write_failure_is_reported(tmp_path):
          patch("flakes.executor.show_error") as mock_show:
         mr.return_value = MagicMock(returncode=0)
         ok = execute([_plan()], _config(tmp_path))
-    assert ok is False
+    assert ok.succeeded is False
     assert "disk full" in str(mock_show.call_args)
 
 
@@ -340,7 +341,7 @@ def test_executor_refuses_target_file_without_matching_block(tmp_path):
         with redirect_stdout(buf):
             ok = execute([_plan()], _config(tmp_path, flake_enabled=False))
     out = buf.getvalue()
-    assert ok is False
+    assert ok.succeeded is False
     assert not mr.called, "no rebuild may be issued when the write was refused"
     assert "home.packages" in out, out
 
@@ -357,7 +358,7 @@ def test_executor_reports_an_add_package_exception(tmp_path):
          patch("flakes.executor.show_error") as mock_show:
         mr.return_value = MagicMock(returncode=0)
         ok = execute([_plan()], _config(tmp_path, flake_enabled=False))
-    assert ok is False
+    assert ok.succeeded is False
     assert "boom" in str(mock_show.call_args)
 
 
@@ -506,3 +507,61 @@ def test_flakes_remove_write_failure_is_reported(tmp_path):
     assert mock_show.called
     assert "transaction failed during write" in str(mock_show.call_args)
     assert "read-only fs" in str(mock_show.call_args)
+
+
+# ── rollback honesty ────────────────────────────────────────────────────────
+
+def _install_config(tmp_path) -> dict:
+    """A flake-backed install target that passes every pre-check."""
+    Path(tmp_path, "flake.nix").write_text(FLAKE)
+    Path(tmp_path, "configuration.nix").write_text(SYS)
+    cfg = _config(tmp_path)
+    cfg["setup"]["home_manager_enabled"] = False
+    cfg["packages"] = {}
+    return cfg
+
+
+def _pkg():
+    # Not "git": SYS already lists it, and a duplicate is refused before any
+    # write — these tests need the write to actually happen.
+    return Package(name="htop", version="3.0", description=None,
+                   source="stable", type="package", attribute="htop")
+
+
+def test_failed_rollback_is_not_reported_as_reverted(tmp_path):
+    """A file with no backup still holds the edit: say so, do not say reverted."""
+    cfg = _install_config(tmp_path)
+    buf = io.StringIO()
+    with patch("main.show_source_select", return_value=1), \
+         patch("main.show_searching"), \
+         patch("main.show_done"), \
+         patch("main.resolve_packages", return_value=([_pkg()], [])), \
+         patch("main.show_summary", return_value=True), \
+         patch("main.subprocess.run", return_value=MagicMock(returncode=1)), \
+         patch("main.backup_files"), \
+         patch("main.restore_files",
+               return_value=[Path(tmp_path) / "configuration.nix"]), \
+         redirect_stdout(buf):
+        main_mod.handle_install(["htop"], cfg)
+    out = buf.getvalue()
+    assert "changes reverted" not in out, out
+    assert "had no backup and are still modified" in out, out
+    assert "configuration.nix" in out, out
+
+
+def test_clean_rollback_still_says_changes_were_reverted(tmp_path):
+    cfg = _install_config(tmp_path)
+    buf = io.StringIO()
+    with patch("main.show_source_select", return_value=1), \
+         patch("main.show_searching"), \
+         patch("main.show_done"), \
+         patch("main.resolve_packages", return_value=([_pkg()], [])), \
+         patch("main.show_summary", return_value=True), \
+         patch("main.subprocess.run", return_value=MagicMock(returncode=1)), \
+         patch("main.backup_files"), \
+         patch("main.restore_files", return_value=[]), \
+         redirect_stdout(buf):
+        main_mod.handle_install(["htop"], cfg)
+    out = buf.getvalue()
+    assert "changes reverted" in out, out
+    assert "had no backup" not in out, out

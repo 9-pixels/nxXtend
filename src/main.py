@@ -241,13 +241,14 @@ def handle_install(pkg_names: list[str], config: dict, requested: Target | None 
         show_rebuild_done(True)
     else:
         try:
-            restore_files([config_file])
-            show_rebuild_done(False)
+            unrestored = restore_files([config_file])
         except Exception as exc:
             show_error(
                 "nixos-rebuild failed AND rollback failed — manual check required",
                 repr(exc),
             )
+        else:
+            show_rebuild_done(False, [str(p) for p in unrestored])
 
 def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
     target = _resolve_requested_target(requested, config)
@@ -310,13 +311,14 @@ def handle_remove(pkg_name: str, config: dict, requested: Target | None = None):
         show_rebuild_done(True)
     else:
         try:
-            restore_files([config_file])
-            show_rebuild_done(False)
+            unrestored = restore_files([config_file])
         except Exception as exc:
             show_error(
                 "nixos-rebuild failed AND rollback failed — manual check required",
                 repr(exc),
             )
+        else:
+            show_rebuild_done(False, [str(p) for p in unrestored])
 
 def handle_upgrade(config: dict):
     flake_root = _require_flake_root(config)
@@ -413,8 +415,8 @@ def handle_flakes_install(url: str, config: dict, requested: Target | None = Non
     # 7 — executor: the whole selection is a single transaction
     #     (target flows through: input → flake.nix, references → target file)
     show_rebuild_start()
-    success = execute(plans, config, target=target)
-    show_rebuild_done(success)
+    outcome = execute(plans, config, target=target)
+    show_rebuild_done(outcome.succeeded, [str(p) for p in outcome.unrestored])
 
 def handle_flakes_remove(name: str, config: dict, requested: Target | None = None):
     if not _check_flakes_enabled(config):
@@ -519,13 +521,14 @@ def handle_flakes_remove(name: str, config: dict, requested: Target | None = Non
         show_rebuild_done(True)
     else:
         try:
-            restore_files(files)
-            show_rebuild_done(False)
+            unrestored = restore_files(files)
         except Exception as exc:
             show_error(
                 "nixos-rebuild failed AND rollback failed — manual check required",
                 repr(exc),
             )
+        else:
+            show_rebuild_done(False, [str(p) for p in unrestored])
 
 def handle_flakes_upgrade(config: dict):
     if not _check_flakes_enabled(config):

@@ -141,10 +141,22 @@ def show_rebuild_start():
     """Display 'running nixos-rebuild' message."""
     print("\n  running nixos-rebuild switch...\n")
 
-def show_rebuild_done(success: bool):
-    """Display rebuild result — success or failure."""
+def show_rebuild_done(success: bool, unrestored: list[str] | None = None):
+    """Display rebuild result — success, rolled back, or rolled back partially.
+
+    The third case exists because a file with no backup cannot be restored: it
+    still holds the edit that the failed rebuild was never able to consume.
+    Saying "changes reverted" there would leave the user with a modified file
+    they believe is clean.
+    """
     if success:
         print("\n  ✓ done.\n")
+    elif unrestored:
+        print("\n  ✗ nixos-rebuild failed.\n")
+        print("    these files had no backup and are still modified:")
+        for path in unrestored:
+            print(f"      {path}")
+        print("\n    revert them by hand before rebuilding again.\n")
     else:
         print("\n  ✗ nixos-rebuild failed — changes reverted.\n")
 

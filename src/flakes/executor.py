@@ -2,6 +2,7 @@
 # Copyright (C) 2026 9-pixels
 
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from flakes.models import InstallationPlan
 from core.config import rebuild_root
@@ -18,8 +19,22 @@ from core.writer import (
 _UNEXECUTABLE = {"unsupported", "configure_home"}
 
 
+@dataclass(frozen=True)
+class ExecutionResult:
+    """What the transaction did, in terms the caller can report honestly.
+
+    ``succeeded`` is the rebuild result. ``unrestored`` lists the files a
+    rollback could not return to their original content because no backup
+    existed for them: after a failed rebuild they still hold this run's edits,
+    so the caller must not describe the rollback as clean.
+    """
+
+    succeeded: bool
+    unrestored: tuple[Path, ...] = ()
+
+
 def execute(plans: list[InstallationPlan], config: dict,
-            target: Target | None = None) -> bool:
+            target: Target | None = None) -> ExecutionResult:
     """Execute one or more installation plans as a single transaction.
 
     This is the top-level entry point for the execution phase. Its job is to
@@ -31,6 +46,11 @@ def execute(plans: list[InstallationPlan], config: dict,
     exactly one backup, one write, one rebuild and one rollback for the whole
     set: rebuilding per plan would run `nixos-rebuild` N times for what the
     user asked for as one operation.
+
+    Returns an :class:`ExecutionResult`, not a bare boolean: a failed rollback
+    is a distinct outcome from a failed rebuild, and collapsing both into
+    ``False`` is what let the UI claim a clean rollback for a file it left
+    modified.
 
     The transactional contract:
     1. Back up every file that will be touched
@@ -47,7 +67,7 @@ def execute(plans: list[InstallationPlan], config: dict,
     """
     plans = [plan for plan in plans if plan.action not in _UNEXECUTABLE]
     if not plans:
-        return False
+        return ExecutionResult(False)
 
     flake_enabled = config["setup"]["flake_enabled"]
     home_manager_enabled = config["setup"].get("home_manager_enabled", False)
@@ -79,7 +99,7 @@ def execute(plans: list[InstallationPlan], config: dict,
         flake_lock_file = flake_file.parent / "flake.lock"
 
         if not flake_file.exists() or not target_file.exists():
-            return False
+            return ExecutionResult(False)
 
         files = [flake_file, target_file]
         if flake_lock_file.exists():
@@ -93,7 +113,7 @@ def execute(plans: list[InstallationPlan], config: dict,
         flake_lock_file = None
 
         if not target_file.exists():
-            return False
+            return ExecutionResult(False)
 
         files = [target_file]
         backup_files(files)
@@ -126,9 +146,9 @@ def execute(plans: list[InstallationPlan], config: dict,
                 if add_status != "success":
                     # Unsupported/failed format in the target file: nothing was
                     # written — restore backups and stop before any rebuild.
-                    restore_files(files)
+                    unrestored = restore_files(files)
                     show_unsupported_format(add_status, target_block)
-                    return False
+                    return ExecutionResult(False, tuple(unrestored))
             else:
                 # Non-flake install: add the package directly to the target file.
                 # The block must come from the same decision as the file itself —
@@ -145,8 +165,8 @@ def execute(plans: list[InstallationPlan], config: dict,
                         # An unsupported/missing block must be explained, not
                         # swallowed — the flake path reports it the same way.
                         show_unsupported_format(result.status, block)
-                    restore_files(files)
-                    return False
+                    unrestored = restore_files(files)
+                    return ExecutionResult(False, tuple(unrestored))
                 target_content = result.content
                 flake_content = None
 
@@ -184,16 +204,15 @@ def execute(plans: list[InstallationPlan], config: dict,
             flake_file.write_text(flake_content)
         target_file.write_text(target_content)
     except Exception as exc:
-        restore_files(files)
+        unrestored = restore_files(files)
         show_error("failed to write configuration files", repr(exc))
-        return False
+        return ExecutionResult(False, tuple(unrestored))
 
     result = subprocess.run(
         ["nixos-rebuild", "switch", "--flake", str(flake_root)]
     )
 
     if result.returncode != 0:
-        restore_files(files)
-        return False
+        return ExecutionResult(False, tuple(restore_files(files)))
 
-    return True
+    return ExecutionResult(True)

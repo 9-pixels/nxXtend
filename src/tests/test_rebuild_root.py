@@ -297,6 +297,6 @@ def test_executor_rebuilds_the_configuration_root_not_the_home_directory(tmp_pat
     with patch("flakes.executor.subprocess.run") as mock_run, \
          patch("flakes.executor.backup_files"):
         mock_run.return_value = MagicMock(returncode=0)
-        assert execute([_plan()], config, target=Target.HOME) is True
+        assert execute([_plan()], config, target=Target.HOME).succeeded is True
 
     assert _rebuild_dirs(mock_run) == [str(root)]

@@ -1,3 +1,4 @@
+import hashlib
 import re
 import shutil
 from dataclasses import dataclass
@@ -205,32 +206,55 @@ def read_config(path: Path) -> str:
     return path.read_text()
 
 
+def _backup_path(file: Path, backup_dir: Path) -> Path:
+    """Return this file's slot inside the backup directory.
+
+    Keyed by the absolute source path, not by the basename. Two files named
+    ``configuration.nix`` in different directories are different files, and a
+    flat directory keyed on the name alone would make them share one slot: the
+    second backup would overwrite the first, and a rollback would then write
+    one file's content over the other.
+    """
+    digest = hashlib.sha256(str(Path(file).absolute()).encode()).hexdigest()[:12]
+    return backup_dir / f"{Path(file).name}.{digest}"
+
+
 def backup_files(files: list[Path], backup_dir: Path | None = None):
     """Backup multiple files. Defaults to /etc/nixos/.nx-backup/"""
     # All nx operations that modify Nix files go through this single backup path.
     # This keeps recovery simple: every file touched by a transaction lives in one
     # known location, so rollback always knows where to find the original content.
+    #
+    # The slot holds the state from just before the most recent transaction, so a
+    # second run intentionally replaces the first run's copy: rolling back has to
+    # return to what this run started from, not to what an earlier run started from.
     if backup_dir is None:
         backup_dir = Path("/etc/nixos/.nx-backup")
     backup_dir.mkdir(exist_ok=True)
     for file in files:
-        if file.exists():
-            shutil.copy2(file, backup_dir / file.name)
+        if Path(file).exists():
+            shutil.copy2(file, _backup_path(file, backup_dir))
 
 
-def restore_files(files: list[Path], backup_dir: Path | None = None):
-    """Restore multiple files. Defaults to /etc/nixos/.nx-backup/"""
-    # This is the counterpart to backup_files. It is intentionally conservative:
-    # if no backup exists for a file, we silently skip it. This matters for
-    # flake.lock, which may not exist before the first flake operation but is
-    # created by nix itself during the rebuild. Restoring a non-existent lock
-    # file is correct — it means we simply don't have an original to revert to.
+def restore_files(files: list[Path], backup_dir: Path | None = None) -> list[Path]:
+    """Restore multiple files. Defaults to /etc/nixos/.nx-backup/.
+
+    Returns the files that had no backup and were therefore left as they are.
+    A missing backup is legitimate — ``flake.lock`` may not exist before the
+    first flake operation but is created by nix during the rebuild — so the call
+    still succeeds for the files it could restore. The caller must not report a
+    clean rollback for the returned ones: they are still holding unbuilt edits.
+    """
     if backup_dir is None:
         backup_dir = Path("/etc/nixos/.nx-backup")
+    unrestored = []
     for file in files:
-        backup = backup_dir / file.name
+        backup = _backup_path(file, backup_dir)
         if backup.exists():
             shutil.copy2(backup, file)
+        else:
+            unrestored.append(Path(file))
+    return unrestored
 
 
 def add_package_with_pkgs(content: str, pkg_name: str, block: str = "environment.systemPackages") -> str:
