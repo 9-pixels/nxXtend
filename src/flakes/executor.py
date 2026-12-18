@@ -213,7 +213,11 @@ def execute(plans: list[InstallationPlan], config: dict,
     except Exception as exc:
         unrestored = restore_files(files)
         show_error("failed to write configuration files", repr(exc))
-        return ExecutionResult(False, tuple(unrestored))
+        # The rebuild was never reached, so this is a refusal: without a reason
+        # the caller reports it as a failed rebuild and contradicts the error
+        # above in the same run.
+        return ExecutionResult(False, tuple(unrestored),
+                               reason=f"write failed: {exc}")
 
     # Printed here, after every refusal has already returned, so the line never
     # describes a rebuild that does not run. execute() is the only place that

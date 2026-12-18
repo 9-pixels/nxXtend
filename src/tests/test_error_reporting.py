@@ -615,3 +615,20 @@ def test_missing_flake_is_reported_without_claiming_a_rebuild(tmp_path):
     assert "running nixos-rebuild" not in out, out
     assert "nothing was changed" in out, out
     assert "flake.nix" in out, out
+
+
+def test_write_failure_does_not_claim_a_rebuild_failed(tmp_path):
+    """A failed write never reached the rebuild: say so, do not blame one."""
+    Path(tmp_path, "flake.nix").write_text(FLAKE)
+    Path(tmp_path, "configuration.nix").write_text(SYS)
+    cfg = _config(tmp_path)
+    cfg["setup"]["home_manager_enabled"] = False
+
+    with patch("flakes.executor.backup_files"), \
+         patch("flakes.executor.restore_files"), \
+         patch("flakes.executor.write_config", side_effect=OSError("disk full")):
+        outcome = execute([_plan()], cfg)
+
+    assert outcome.succeeded is False
+    assert outcome.reason is not None
+    assert "write" in outcome.reason

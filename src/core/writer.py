@@ -219,13 +219,16 @@ def write_config(path: Path, content: str) -> None:
     ``os.replace``, which is atomic within one filesystem: the destination is
     either the old content or the new one, never a mix.
 
-    ``fsync`` before the replace is what makes that survive a power loss rather
-    than just a process crash — without it the rename can reach disk before the
-    data it names.
+    A symlinked path is written *through*, not replaced. NixOS configurations
+    are routinely symlinks into a dotfiles checkout, and replacing the link with
+    a regular file silently detaches the configuration from the repo that owns
+    it — a change rollback cannot undo, because restoring content does not
+    restore link structure. ``write_text`` followed the link, and so does this.
 
-    The permission mask is copied from the file being replaced. ``mkstemp``
-    creates with 0600, and these are root-owned system files that other users
-    read; replacing one without restoring its mode would lock them out.
+    The mode and owner are copied from the file being replaced. ``mkstemp``
+    creates 0600 as the writing process; these are root-owned system files that
+    other users read, so a write run under sudo would otherwise hand them to
+    root with a mode that locks everyone else out.
 
     A file that existed when the write began and is gone before the replace
     raises: recreating it would silently resurrect a file someone deleted. A
@@ -234,39 +237,62 @@ def write_config(path: Path, content: str) -> None:
     """
     path = Path(path)
 
-    # One stat decides both questions: the mode to preserve, and whether there
-    # is an original at all. Two separate calls (exists then copymode) would be
-    # a check-then-use gap; a single call cannot drift.
+    # Follow the link first, so every later step — stat, mkstemp, replace —
+    # operates on the file the user actually edits. A dangling link resolves to
+    # its target path, which is then created, matching write_text.
+    if path.is_symlink():
+        path = path.resolve()
+
+    # One stat decides three things: the mode and owner to preserve, and
+    # whether there is an original at all. Separate exists()/copymode() calls
+    # would be a check-then-use gap; one call cannot drift.
     try:
-        original_mode = stat.S_IMODE(os.stat(path).st_mode)
+        original = os.stat(path)
     except FileNotFoundError:
-        original_mode = None  # a new file: nothing to preserve or protect
+        original = None
 
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.",
                                     suffix=".tmp")
     try:
+        if original is None:
+            # Match what open() would have produced: 0666 masked by the umask.
+            umask = os.umask(0)
+            os.umask(umask)
+            os.fchmod(fd, 0o666 & ~umask)
+        else:
+            # chown before chmod: changing the owner clears the setuid/setgid
+            # bits, so doing it the other way round would drop them.
+            current = os.fstat(fd)
+            if (current.st_uid, current.st_gid) != (original.st_uid, original.st_gid):
+                os.fchown(fd, original.st_uid, original.st_gid)
+            os.fchmod(fd, stat.S_IMODE(original.st_mode))
+
         with os.fdopen(fd, "w") as tmp:
+            fd = None  # fdopen owns it now; closing twice would be an error
             tmp.write(content)
             tmp.flush()
             os.fsync(tmp.fileno())
 
-        if original_mode is None:
-            # Match what open() would have produced: 0666 masked by the umask.
-            umask = os.umask(0)
-            os.umask(umask)
-            os.chmod(tmp_name, 0o666 & ~umask)
-        else:
+        if original is not None and not path.exists():
             # The file existed when this write began. If it is gone now it was
             # removed mid-write, and creating it here would silently resurrect a
             # file someone deliberately deleted.
-            if not path.exists():
-                raise FileNotFoundError(
-                    errno.ENOENT, "file removed during write", str(path)
-                )
-            os.chmod(tmp_name, original_mode)
+            raise FileNotFoundError(
+                errno.ENOENT, "file removed during write", str(path)
+            )
 
         os.replace(tmp_name, path)
+
+        # fsync the directory so the rename itself is durable: without it the
+        # new name can be lost on power loss even though the data reached disk.
+        dir_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     except BaseException:
+        if fd is not None:
+            os.close(fd)
         Path(tmp_name).unlink(missing_ok=True)
         raise
 
