@@ -41,6 +41,16 @@
               rich
               toml
             ];
+
+            nativeBuildInputs = [
+              pkgs.scdoc
+              pkgs.installShellFiles
+            ];
+
+            postInstall = ''
+              SOURCE_DATE_EPOCH=${toString self.lastModified} scdoc < man/nx.1.scd > nx.1
+              installManPage nx.1
+            '';
           };
         }
       );
