@@ -10,6 +10,8 @@ from ui.display import (
     show_command_error,
     show_error,
     show_output,
+    show_progress,
+    show_progress_end,
     show_running,
     timeout_detail,
 )
@@ -238,16 +240,24 @@ def _discover_current_system(source: FlakeSource, system: str) -> list[FlakeOutp
          system if output_type in SYSTEMIC_TYPES else None)
         for output_type in OUTPUT_TYPE_ORDER
     ]
-    for output_type, attr_path, out_system in probes:
-        probe = _probe_output_type(source.url, attr_path)
-        # An empty list is a successful probe of a type the flake does not
-        # provide; only None means the type could not be queried at all.
-        if probe.names is not None:
-            _append_type(outputs, output_type, probe.names, out_system)
-        else:
-            failures.append(probe)
-            if probe.timed_out:
-                break
+    # One announcement for the whole sweep, then a counter that reports the
+    # probes that actually ran: seven identical "running" lines would read as a
+    # stuck loop, and a fixed "7" would be a lie once a timeout breaks out.
+    show_running("nix eval")
+    try:
+        for done, (output_type, attr_path, out_system) in enumerate(probes, 1):
+            show_progress(done, len(probes), output_type)
+            probe = _probe_output_type(source.url, attr_path)
+            # An empty list is a successful probe of a type the flake does not
+            # provide; only None means the type could not be queried at all.
+            if probe.names is not None:
+                _append_type(outputs, output_type, probe.names, out_system)
+            else:
+                failures.append(probe)
+                if probe.timed_out:
+                    break
+    finally:
+        show_progress_end()
 
     _report_probe_failures(source.url, failures)
     return outputs
