@@ -256,3 +256,49 @@ def test_progress_end_writes_nothing_when_output_is_not_a_terminal():
         display.show_progress_end()
 
     assert out.getvalue() == ""
+
+
+def test_summary_names_a_type_it_does_not_order():
+    """The total must equal the parts: an unlisted type cannot vanish."""
+    outputs = [_output("packages", "a"), _output("mystery", "b"),
+               _output("mystery", "c")]
+
+    summary = _summarize_outputs(outputs, "x86_64-linux")
+
+    assert summary.startswith("3 outputs")
+    assert "2 mystery" in summary, summary
+    assert "1 packages" in summary
+
+
+def test_current_system_is_announced(capsys):
+    """nix eval for the system was the one command still run silently."""
+    with patch("flakes.discovery.subprocess.run") as mock_run:
+        mock_run.return_value = _completed(0, "x86_64-linux")
+        discovery.get_current_system()
+
+    assert "running nix eval..." in capsys.readouterr().out
+
+
+def test_discover_does_not_refetch_a_system_it_was_given():
+    """A caller that already resolved the system must not pay for nix eval twice."""
+    source = FlakeSource(url="github:test/repo")
+
+    with patch("flakes.discovery.subprocess.run") as mock_run, \
+         patch("flakes.discovery.get_current_system") as refetch:
+        mock_run.return_value = _completed(0, json.dumps({}))
+        discovery.discover(source, "x86_64-linux")
+
+    assert not refetch.called, "the system was supplied; recomputing it runs nix eval again"
+
+
+def test_discover_still_resolves_the_system_when_none_is_given():
+    """The fallback keeps every other call site working unchanged."""
+    source = FlakeSource(url="github:test/repo")
+
+    with patch("flakes.discovery.subprocess.run") as mock_run, \
+         patch("flakes.discovery.get_current_system",
+               return_value="aarch64-linux") as refetch:
+        mock_run.return_value = _completed(0, json.dumps({}))
+        discovery.discover(source)
+
+    assert refetch.called

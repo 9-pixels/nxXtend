@@ -389,7 +389,7 @@ def handle_flakes_install(url: str, config: dict, requested: Target | None = Non
 
     # 2 — discovery
     system = get_current_system()
-    outputs = discover(source)
+    outputs = discover(source, system)
 
     if not outputs:
         # discover() already explained why there is nothing to show.
