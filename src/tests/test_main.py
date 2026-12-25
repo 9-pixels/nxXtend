@@ -398,3 +398,39 @@ def test_bootstrap_stays_quiet_when_nothing_was_repaired():
         assert main_mod.bootstrap() is config
 
     assert out.getvalue() == ""
+
+
+def test_flakes_upgrade_announces_the_update_before_running_it():
+    """``nx -u`` used to sit silent while nix flake update fetched inputs."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _flake(tmpdir)
+        config = {"setup": {"flake_enabled": True,
+                            "flake_path": _flake(tmpdir)}}
+        seen = {}
+        out = io.StringIO()
+
+        def capture(*args, **kwargs):
+            seen["printed_before"] = out.getvalue()
+            return MagicMock(returncode=0)
+
+        with patch("main.subprocess.run", side_effect=capture), \
+             redirect_stdout(out):
+            handle_flakes_upgrade(config)
+
+        assert "running nix flake update..." in seen["printed_before"]
+
+
+def test_flakes_upgrade_leaves_stderr_on_the_terminal():
+    """Capturing stderr would hide every input nix reports as it updates."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        config = {"setup": {"flake_enabled": True,
+                            "flake_path": _flake(tmpdir)}}
+
+        with patch("main.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0)
+            handle_flakes_upgrade(config)
+
+        update_kwargs = mock_run.call_args_list[0].kwargs
+        assert update_kwargs["stdout"] is not None
+        assert "stderr" not in update_kwargs
+        assert "capture_output" not in update_kwargs
