@@ -6,7 +6,12 @@ import json
 import platform
 from dataclasses import dataclass
 from flakes.models import FlakeSource, FlakeOutput
-from ui.display import show_command_error, show_error, timeout_detail
+from ui.display import (
+    show_command_error,
+    show_error,
+    show_running,
+    timeout_detail,
+)
 
 SYSTEMIC_TYPES = {"packages", "legacyPackages", "apps", "devShells"}
 NON_SYSTEMIC_TYPES = {"nixosModules", "homeManagerModules", "overlays"}
@@ -277,8 +282,11 @@ def discover(source: FlakeSource) -> list[FlakeOutput]:
         "--no-accept-flake-config",
         source.url,
     ]
+    show_running("nix flake show")
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True,
+        # stdout is the JSON to parse; stderr is nix's own progress and belongs
+        # on the terminal, live.
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True,
                                 timeout=_SHOW_TIMEOUT)
     except subprocess.TimeoutExpired as exc:
         show_error(

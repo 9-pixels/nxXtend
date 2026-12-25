@@ -5,7 +5,13 @@ import json
 import subprocess
 
 from flakes.models import FlakeSource
-from ui.display import show_command_error, show_error, timeout_detail
+from ui.display import (
+    show_command_error,
+    show_error,
+    show_output,
+    show_running,
+    timeout_detail,
+)
 
 _METADATA_TIMEOUT = 60
 
@@ -25,8 +31,13 @@ def get_metadata(source: FlakeSource) -> FlakeSource:
     allowed to escape, and the return contract is preserved either way.
     """
     cmd = ["nix", "flake", "metadata", "--json", source.url]
+    show_running("nix flake metadata")
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True,
+        # Only stdout is captured — that is the JSON this function returns.
+        # stderr stays attached to the terminal so nix's own progress
+        # ("unpacking...", "downloading...") is visible while it runs instead
+        # of arriving in one burst after a long silence.
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True,
                                 timeout=_METADATA_TIMEOUT)
     except subprocess.TimeoutExpired as exc:
         show_error(
@@ -41,4 +52,8 @@ def get_metadata(source: FlakeSource) -> FlakeSource:
     data = json.loads(result.stdout)
     locked = data.get("locked") or {}
     revision = locked.get("rev")
+    # The payload is JSON, and the raw body is unreadable in a terminal; the
+    # revision is the one fact it was fetched for.
+    if revision:
+        show_output(f"revision {revision}")
     return FlakeSource(url=source.url, target=source.target, revision=revision)
