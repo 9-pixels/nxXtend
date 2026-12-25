@@ -3,7 +3,6 @@
 
 import curses
 import subprocess
-import sys
 from core import config
 from models.package import Package
 from rich.console import Console
@@ -11,6 +10,28 @@ from rich.console import Console
 PAGE_SIZE = 17
 
 console = Console()
+
+
+def show_running(what: str):
+    """Announce a command nx is about to run, by name and nothing more.
+
+    Printed before the process starts: several of these commands take seconds
+    to fetch or evaluate, and silence for that long reads as a hang. Flushed
+    because stdout is a pipe under sudo and would otherwise hold the line
+    until the child writes something of its own.
+    """
+    print(f"  running {what}...", flush=True)
+    print()
+
+
+def show_output(text: str):
+    """Print what a command produced, indented, without dropping any line."""
+    body = (text or "").strip()
+    if not body:
+        return
+    rendered = [f"  {line}" if line.strip() else "" for line in body.splitlines()]
+    print("\n".join(rendered), flush=True)
+    print()
 
 
 def show_error(title: str, detail: str | None = None):

@@ -60,6 +60,7 @@ from ui.display import (
     show_summary,
     show_config_repaired,
     show_remove_ambiguous,
+    show_running,
     show_unsupported_format,
     timeout_detail,
 )
@@ -545,9 +546,11 @@ def handle_flakes_upgrade(config: dict):
     # failure mode and its own message, and it must never be reported as a
     # failed rebuild (nothing was rebuilt and nothing was reverted).
     update_cmd = ["nix", "flake", "update", "--flake", str(flake_root)]
+    show_running("nix flake update")
     try:
+        # stderr stays live: that is where nix reports each input it updates.
         result = subprocess.run(update_cmd, cwd=str(flake_root),
-                                capture_output=True, text=True,
+                                stdout=subprocess.PIPE, text=True,
                                 timeout=_FLAKE_UPDATE_TIMEOUT)
     except subprocess.TimeoutExpired as exc:
         show_error(
@@ -559,7 +562,9 @@ def handle_flakes_upgrade(config: dict):
     if result.returncode != 0:
         show_command_error(update_cmd, result)
         return
-
+    # Nothing to print here: nix reports each updated input on stderr, which is
+    # attached to the terminal, so it was already shown while the command ran.
+    # stdout carries nothing on success, and reading stderr would yield None.
     show_rebuild_start()
     result = subprocess.run(["nixos-rebuild", "switch", "--flake", str(flake_root)], cwd=str(flake_root))
     show_rebuild_done(result.returncode == 0)
