@@ -3,6 +3,7 @@
 
 import curses
 import subprocess
+import sys
 from core import config
 from models.package import Package
 from rich.console import Console
@@ -32,6 +33,33 @@ def show_output(text: str):
     rendered = [f"  {line}" if line.strip() else "" for line in body.splitlines()]
     print("\n".join(rendered), flush=True)
     print()
+
+
+_PROGRESS_WIDTH = 60
+
+
+def show_progress(done: int, total: int, label: str = ""):
+    """Update one line in place while a batch of commands runs.
+
+    The fallback discovery path runs one command per output type; without a
+    counter the screen is silent for as long as the whole sweep takes.
+
+    A carriage return only means anything to a terminal. Written to a file or
+    a pipe it is an ordinary character, so every update would land on one
+    unreadable line; there each step gets a line of its own instead.
+    """
+    line = f"  {done}/{total} {label}".rstrip()
+    if sys.stdout.isatty():
+        print(f"\r{line:<{_PROGRESS_WIDTH}}", end="", flush=True)
+    else:
+        print(line, flush=True)
+
+
+def show_progress_end():
+    """Erase the counter so the next output starts on a clean line."""
+    if not sys.stdout.isatty():
+        return
+    print("\r" + " " * _PROGRESS_WIDTH + "\r", end="", flush=True)
 
 
 def show_error(title: str, detail: str | None = None):
