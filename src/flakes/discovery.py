@@ -9,6 +9,7 @@ from flakes.models import FlakeSource, FlakeOutput
 from ui.display import (
     show_command_error,
     show_error,
+    show_output,
     show_running,
     timeout_detail,
 )
@@ -299,7 +300,11 @@ def discover(source: FlakeSource) -> list[FlakeOutput]:
         return []
     if result.returncode != 0:
         show_command_error(cmd, result)
-        return _discover_current_system(source, get_current_system())
+        system = get_current_system()
+        outputs = _discover_current_system(source, system)
+        if outputs:
+            show_output(_summarize_outputs(outputs, system))
+        return outputs
     if not result.stdout.strip():
         show_error(f"nix flake show produced no output for {source.url}")
         return []
@@ -316,10 +321,30 @@ def discover(source: FlakeSource) -> list[FlakeOutput]:
             f"{exc}\n\n{result.stdout[:2000]}",
         )
         return []
-    outputs = _outputs_from_data(data, get_current_system())
+    system = get_current_system()
+    outputs = _outputs_from_data(data, system)
     if not outputs:
         show_error(f"no supported outputs found in {source.url}")
+    else:
+        show_output(_summarize_outputs(outputs, system))
     return outputs
+
+
+def _summarize_outputs(outputs: list[FlakeOutput], system: str) -> str:
+    """One line describing what the flake offers, instead of its JSON body.
+
+    `nix flake show` is asked for --json so the outputs can be parsed, and the
+    payload is unreadable in a terminal. The count per type is the part a
+    reader can act on before choosing.
+    """
+    counts: dict[str, int] = {}
+    for output in outputs:
+        counts[output.type] = counts.get(output.type, 0) + 1
+    # Ordered by OUTPUT_TYPE_ORDER, not by whichever type happened to be seen
+    # first: the summary has to read the same for the same flake.
+    ordered = [kind for kind in OUTPUT_TYPE_ORDER if kind in counts]
+    parts = ", ".join(f"{counts[kind]} {kind}" for kind in ordered)
+    return f"{len(outputs)} outputs for {system} — {parts}"
 
 INSTALLABLE = {"packages", "legacyPackages"}
 CONFIGURABLE = {"nixosModules", "homeManagerModules"}
