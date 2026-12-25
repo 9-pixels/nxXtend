@@ -57,6 +57,7 @@ def _nix_string(value: str) -> str:
 
 def get_current_system() -> str:
     cmd = ["nix", "eval", "--impure", "--expr", "builtins.currentSystem", "--raw"]
+    show_running("nix eval")
     try:
         result = subprocess.run(cmd, capture_output=True, text=True,
                                 timeout=_SYSTEM_TIMEOUT)
@@ -263,8 +264,12 @@ def _discover_current_system(source: FlakeSource, system: str) -> list[FlakeOutp
     return outputs
 
 
-def discover(source: FlakeSource) -> list[FlakeOutput]:
+def discover(source: FlakeSource, system: str | None = None) -> list[FlakeOutput]:
     """Discover available outputs in a flake.
+
+    ``system`` is passed in when the caller already resolved it, so the same
+    value is not fetched twice. Left as None it is read here, which keeps every
+    other call site unchanged.
 
     This function calls `nix flake show --json` and parses the result into
     a structured list of FlakeOutput objects. It handles two categories:
@@ -308,9 +313,11 @@ def discover(source: FlakeSource) -> list[FlakeOutput]:
             "separately and would take at least as long.",
         )
         return []
+    if system is None:
+        system = get_current_system()
+
     if result.returncode != 0:
         show_command_error(cmd, result)
-        system = get_current_system()
         outputs = _discover_current_system(source, system)
         if outputs:
             show_output(_summarize_outputs(outputs, system))
@@ -331,7 +338,6 @@ def discover(source: FlakeSource) -> list[FlakeOutput]:
             f"{exc}\n\n{result.stdout[:2000]}",
         )
         return []
-    system = get_current_system()
     outputs = _outputs_from_data(data, system)
     if not outputs:
         show_error(f"no supported outputs found in {source.url}")
@@ -351,8 +357,11 @@ def _summarize_outputs(outputs: list[FlakeOutput], system: str) -> str:
     for output in outputs:
         counts[output.type] = counts.get(output.type, 0) + 1
     # Ordered by OUTPUT_TYPE_ORDER, not by whichever type happened to be seen
-    # first: the summary has to read the same for the same flake.
+    # first: the summary has to read the same for the same flake. A type the
+    # order does not list is still counted above, so it has to appear here too;
+    # dropping it made the total disagree with the parts it was summing.
     ordered = [kind for kind in OUTPUT_TYPE_ORDER if kind in counts]
+    ordered += [kind for kind in counts if kind not in OUTPUT_TYPE_ORDER]
     parts = ", ".join(f"{counts[kind]} {kind}" for kind in ordered)
     return f"{len(outputs)} outputs for {system} — {parts}"
 
