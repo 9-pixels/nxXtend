@@ -26,7 +26,7 @@
         {
           default = pkgs.python3Packages.buildPythonApplication {
             pname = "nxXtend";
-            version = "0.3.1";
+            version = "0.3.2";
 
             src = ./.;
 
